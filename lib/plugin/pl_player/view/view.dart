@@ -1794,6 +1794,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       fontSize: 12,
     );
     final isLive = plPlayerController.isLive;
+    final fullBleedContent = widget.videoDetailController != null;
     // 锁定按钮显示在右侧：与截图按钮同组垂直居中
     final lockBtnOnRight =
         plPlayerController.showFsLockBtnRight &&
@@ -1813,6 +1814,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 context,
                 isFullScreen: isFullScreen,
                 removeSafeArea: plPlayerController.removeSafeArea,
+                fullBleedContent: fullBleedContent,
               ),
               child: danmaku,
             ),
@@ -2145,6 +2147,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     controller: _animationController,
                     isFullScreen: isFullScreen,
                     removeSafeArea: plPlayerController.removeSafeArea,
+                    fullBleedContent: fullBleedContent,
                     child: plPlayerController.isDesktopPip
                         ? GestureDetector(
                             behavior: HitTestBehavior.translucent,
@@ -2158,6 +2161,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     controller: _animationController,
                     isFullScreen: isFullScreen,
                     removeSafeArea: plPlayerController.removeSafeArea,
+                    fullBleedContent: fullBleedContent,
                     child:
                         widget.bottomControl ??
                         BottomControl(
