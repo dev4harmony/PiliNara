@@ -2265,7 +2265,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   Future<void> setVolume(double volume, {bool showIndicator = true}) async {
     if (this.volume.value != volume) {
-      this.volume.value = volume;
       try {
         if (PlatformUtils.isDesktop) {
           await setVolumeCapped(_videoPlayerController, volume);
