@@ -2,7 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
-import 'package:PiliPlus/harmony_adapt/harmony_channel.dart';
+import 'package:PiliPlus/harmony_adapt/shell_bars_observer.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -37,8 +37,7 @@ void imageSaveDialog({
   Orientation orientation = .landscape,
   double aspectRatio = Style.aspectRatio16x9,
 }) {
-  final wasVisible = HarmonyChannel.hdsBarVisible;
-  HarmonyChannel.setShellBarsHidden(true);
+  final overlay = ShellBarsObserver.instance.registerOverlay();
   Get.key.currentState!.push(
     PublishRoute(
       transitionDuration: const Duration(milliseconds: 200),
@@ -151,8 +150,8 @@ void imageSaveDialog({
             child: child,
           ),
     ),
-  ).then((_) {
-    if (wasVisible) HarmonyChannel.setShellBarsHidden(false);
+  ).whenComplete(() {
+    ShellBarsObserver.instance.unregisterOverlay(overlay);
   });
 }
 

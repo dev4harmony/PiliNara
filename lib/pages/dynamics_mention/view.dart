@@ -6,7 +6,7 @@ import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_pinned_header.dart';
-import 'package:PiliPlus/harmony_adapt/harmony_channel.dart';
+import 'package:PiliPlus/harmony_adapt/shell_bars_observer.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_mention/group.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_mention/item.dart';
@@ -37,8 +37,7 @@ class DynMentionPanel extends StatefulWidget {
     ValueChanged<double>? onCachePos,
     MentionItem? top,
   }) async {
-    final wasVisible = HarmonyChannel.hdsBarVisible;
-    HarmonyChannel.setShellBarsHidden(true);
+    final overlay = ShellBarsObserver.instance.registerOverlay();
     try {
       // 不要用 .then 包住返回值：那会把弹层的 pop 结果吞成 null，
       // 调用方拿不到选中的用户，表现为「@ 面板能打开但无法 @ 人」。
@@ -65,7 +64,7 @@ class DynMentionPanel extends StatefulWidget {
         ),
       );
     } finally {
-      if (wasVisible) HarmonyChannel.setShellBarsHidden(false);
+      ShellBarsObserver.instance.unregisterOverlay(overlay);
     }
   }
 
