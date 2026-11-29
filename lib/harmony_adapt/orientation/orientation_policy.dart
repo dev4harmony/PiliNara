@@ -116,6 +116,15 @@ abstract final class OrientationPolicy {
           _portraitForm ? .portraitFixed : .followSystem,
       };
     }
+    // 锁定控件开启且设置了「锁定后禁止重力感应旋转」：冻结当前方向。
+    // 必须在「非手机竖屏播放形态」早退之前判断，否则横屏适配启用时永远到不了。
+    if (_rotationLockedByPlayer &&
+        _fullScreen &&
+        !_videoVertical &&
+        !WindowFacts.isWindowMode &&
+        !WindowFacts.isFreeWindowMode) {
+      return .freezeCurrent;
+    }
     // 播放页：不是手机竖屏播放形态（平板 / 2in1 / 按横屏适配布局的折叠内屏、
     // 强制启用横屏适配等）跟随系统，横屏布局与方向自洽。
     if (!_effectivePortraitPlayerForm) return .followSystem;
@@ -125,12 +134,6 @@ abstract final class OrientationPolicy {
     // 转回正向竖屏，之后等下一次传感器变化再跟随。不能在视口刚变竖屏时立即
     // 改发 systemDecided，否则设备仍横置时系统会马上再次转横。
     if (!_fullScreen) return .userPortrait;
-    // 锁定控件开启且设置了「锁定后禁止重力感应旋转」：冻结当前方向。
-    if (_rotationLockedByPlayer &&
-        !WindowFacts.isWindowMode &&
-        !WindowFacts.isFreeWindowMode) {
-      return .freezeCurrent;
-    }
     // 横屏视频全屏：
     // - 旋转锁定关闭：从竖屏进入时保持临时横屏；从横屏进入时跟随系统决定的
     //   三向旋转。两者都允许横向 180° 翻转，不转到反向竖屏。
