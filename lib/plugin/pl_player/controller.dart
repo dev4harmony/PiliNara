@@ -69,6 +69,7 @@ import 'package:easy_debounce/easy_throttle.dart';
 import 'package:floating/floating.dart';
 import 'package:flutter/foundation.dart'
     show ValueNotifier, clampDouble, kDebugMode;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart'
     show DeviceOrientation, HapticFeedback;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -3467,18 +3468,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (kDebugMode) {
       debugPrint('dispose player');
     }
-    // 正在创建数据源/VideoController 或重建渲染路径时先等它收尾
+    final player = _videoPlayerController;
     final pending = _playerQueue.tail;
-    if (pending != null) {
-      try {
-        await pending.timeout(const Duration(seconds: 3));
-      } on TimeoutException {
-        debugPrint(
-          '[PlPlayer] dispose: pending task still running after 3s, forcing teardown',
-        );
-      }
-    }
-    await _disposePlayerSafely(_videoPlayerController);
     _videoPlayerController = null;
     _videoControllerNotifier.value = null;
     _activeVideoContextKey = null;
@@ -3493,13 +3484,44 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       videoPlayerServiceHandler?.clear();
     }
     HarmonyChannel.releaseContinuation(this);
+
+    if (player != null) {
+      unawaited(_destroyPlayer(player, pending));
+    }
   }
 
-  /// 销毁底层 Player。
+  /// 销毁底层 Player（在后台执行，不阻塞调用方）。
   ///
-  /// 不再预留固定延迟：media_kit 的销毁已是同步握手（`Initializer.dispose` 等
-  /// isolate 确认退出后再 `mpv_terminate_destroy`），控制器的在途回调由
-  /// `Player.platform.release` 在 `Player.dispose()` 内部收尾。
+  /// `Player.dispose()` 里的 `mpv_terminate_destroy` 会 join libmpv 的播放/
+  /// 渲染线程，鸿蒙上实测阻塞 0.49–0.83s；不能落在返回帧上，否则紧随其后的帧
+  /// 会被迫整页重建（devtools trace: vsyncOverhead 497/492/834ms）。
+  static Future<void> _destroyPlayer(
+    Player player,
+    Future<void>? pending,
+  ) async {
+    try {
+      // 返回帧出图后再动手；无帧可等时退化为超时，保证一定执行。
+      await SchedulerBinding.instance.endOfFrame.timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+      // 正在创建数据源/VideoController 或重建渲染路径时先等它收尾
+      if (pending != null) {
+        try {
+          await pending.timeout(const Duration(seconds: 3));
+        } on TimeoutException {
+          debugPrint(
+            '[PlPlayer] dispose: pending task still running after 3s, forcing teardown',
+          );
+        }
+      }
+      await player.dispose();
+    } catch (err, stackTrace) {
+      debugPrint('[PlPlayer] dispose failed: $err\n$stackTrace');
+    }
+  }
+
+  /// 销毁底层 Player（调用方需要等它完成时使用，例如切换渲染路径）。
   Future<void> _disposePlayerSafely(Player? player) async {
     if (player == null) return;
     await player.dispose();
