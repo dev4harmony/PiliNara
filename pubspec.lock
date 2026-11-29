@@ -1282,7 +1282,7 @@ packages:
     description:
       path: media_kit
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.2.3"
@@ -1300,7 +1300,7 @@ packages:
     description:
       path: "libs/ios/media_kit_libs_ios_video"
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.1.4"
@@ -1309,7 +1309,7 @@ packages:
     description:
       path: "libs/linux/media_kit_libs_linux"
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.2.1"
@@ -1318,7 +1318,7 @@ packages:
     description:
       path: "libs/macos/media_kit_libs_macos_video"
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.1.4"
@@ -1327,7 +1327,7 @@ packages:
     description:
       path: "libs/ohos/media_kit_libs_ohos"
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.0.0"
@@ -1336,7 +1336,7 @@ packages:
     description:
       path: "libs/universal/media_kit_libs_video"
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "1.0.7"
@@ -1363,7 +1363,7 @@ packages:
     description:
       path: media_kit_video
       ref: support-pilinara
-      resolved-ref: "31136e15fbaef93566f4e48e5e56b7b69718a395"
+      resolved-ref: dcb833a1fa35e6ad8a59e0912404483029457d03
       url: "https://github.com/HelloZeroNick/media-kit.git"
     source: git
     version: "2.0.1"
@@ -1453,10 +1453,10 @@ packages:
     dependency: "direct main"
     description:
       name: os_type
-      sha256: "06966db0645d191ccf01ff11106d225a9c748a9f3ff59ff64464ffefe196514f"
+      sha256: "5ac2b6d0fac9b1fabe2234454abe90ce74361b7f4b82d18b49b2dde3ed9aee3e"
       url: "https://pub.flutter-io.cn"
     source: hosted
-    version: "0.2.2"
+    version: "0.3.0"
   package_config:
     dependency: transitive
     description:
