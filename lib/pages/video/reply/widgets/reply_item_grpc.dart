@@ -912,8 +912,7 @@ class ReplyItemGrpc extends StatelessWidget {
       onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
       child: Padding(
         padding: padding,
-        child: custom_text.Text.rich(
-          primary: colorScheme.primary,
+        child: Text.rich(
           style: TextStyle(
             height: 1.6,
             fontSize: 14,
