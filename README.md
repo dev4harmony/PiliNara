@@ -1,55 +1,5 @@
 # PiliNara 鸿蒙版（HarmonyOS / OpenHarmony）
 
-本分支是 [PiliNara](https://github.com/Starfallan/PiliNara) 的鸿蒙移植分支，鸿蒙平台适配层来自
-[dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) 的 `ohos` 分支。
-
-> [!WARNING]
-> 本分支只做一件事：把 PiliNara 适配到鸿蒙。
->
-> - 产品功能、界面与分支特性以 PiliNara 为准，鸿蒙侧不新增产品功能、不改变上游行为；
-> - 除鸿蒙平台相关的桥接代码（`ohos/`、`packages/`、`lib/harmony_adapt/`、`lib/media_kit_adapt/`、
->   以及 `OS.isHarmony` 分支、挖孔/安全区、跨设备接续等调用点）之外，其余代码应尽量与 PiliNara 保持一致，
->   以便后续继续同步上游。
-> - 目前仅保证 HarmonyOS 目标可编译、可运行到主要流程；未适配的功能见 `AGENT.md` 中的 TODO 清单。
-
-## 提 issue 注意事项
-
-- 请先查看[是否已存在类似 issue](https://github.com/Starfallan/PiliNara/issues?q=is%3Aissue)，
-  并确保问题属于**鸿蒙版特有问题**（即上游/安卓版本没有该问题）。
-- 与鸿蒙无关的功能问题请提到 PiliNara 上游。
-
-## 编译运行
-
-> [!TIP]
-> 当前项目编译 API 已经提升到了 26.0.0，请在华为官网下载最新的配套 IDE 和 SDK 使用，防止编译异常。
-
-- 1、配置鸿蒙flutter3.44.9环境，参考[鸿蒙flutter3.44.9](https://gitcode.com/CPF-Flutter/flutter_flutter/tree/oh-3.44.9-dev)
-
-- 1.5、打上鸿蒙渲染相关补丁（首次构建前执行一次，幂等）：
-
-  ```bash
-  bash tool/apply_patches.sh                                        # macOS / Linux / git-bash
-  powershell -ExecutionPolicy Bypass -File tool\apply_patches.ps1   # Windows
-  ```
-
-  补丁内容与原理见 [tool/patches/README.md](tool/patches/README.md)。不打也能编译通过，只是视频/网页的平台视图无法进入硬件合成。
-
-- 2、通过vscode运行启动配置或是build_hap任务以确保应用内所需环境变量正确写入
-
-若遇到类似 **Package not available (the pubspec for image_picker 1.1.2 from git has version 1.0.2).**
-这样的报错，可参考[这篇掘金](https://juejin.cn/post/7602936997175132212)。
-
-### 欢迎参与开发适配，让鸿蒙 PiliNara 更完善
-
-## 感谢
-
-- [PiliNara](https://github.com/Starfallan/PiliNara) 上游作者
-- PiliPlus [上游](https://github.com/bggRGjQaUbCoE/PiliPlus)
-- [dev4harmony/flutter-dev](https://github.com/orgs/dev4harmony/teams/flutter-dev) 成员
-- media_kit 适配者 [ErBW_s](https://github.com/ErBWs)
-- 所有开发者和贡献者
-
-# 以下是原上游项目README
 
 <div align="center">
     <img width="200" height="200" src="assets/images/logo/logo.png">
@@ -76,15 +26,20 @@
 
 <br/>
 
-## 项目说明
-- 本项目PiliNara是基于[PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)进行修改的,做了一些自用的改动.
+## 鸿蒙版项目说明
+
+本分支是 [PiliNara](https://github.com/Starfallan/PiliNara) 的鸿蒙移植分支，鸿蒙平台适配层来自
+[dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) 的 `ohos` 分支。
 - 本仓库保留了PiliPlus的所有功能,并在此基础上进行了部分自用的优化和调整.支持导入PiliPlus的设置和数据，也应该支持了导出设置和数据到PiliPlus.
 - 本项目会定期同步PiliPlus的更新,并在此基础上进行修改和优化.
-- 本项目仅供个人学习和测试使用，目前只打包了安卓版本,如有需要请自行Fork后编译.
-- 有啥需要的功能或者想法欢迎提issue或者PR,我会尽量抽时间进行开发和完善.
-- 本人开发水平有限，可能存在一些bug和不完善的地方，欢迎提交issue和PR.
 
 在此致敬原作者和上游作者的无私奉献。如有侵权请联系删除。
+
+## 提 issue 注意事项
+
+- 请先查看[是否已存在类似 issue](https://github.com/Starfallan/PiliNara/issues?q=is%3Aissue)，
+  并确保问题属于**鸿蒙版特有问题**（即上游/安卓版本没有该问题）。
+- 与鸿蒙无关的功能问题请提到 PiliNara 上游。
 
 ## 改动说明(未来计划？)
 
@@ -410,8 +365,46 @@ yay -S pilinara-bin
 
 <br/>
 
-## 致谢
+## 开发须知
 
+> [!WARNING]
+> 本分支只做一件事：把 PiliNara 适配到鸿蒙。
+>
+> - 产品功能、界面与分支特性以 PiliNara 为准，鸿蒙侧不新增产品功能、不改变上游行为；
+> - 除鸿蒙平台相关的桥接代码（`ohos/`、`packages/`、`lib/harmony_adapt/`、`lib/media_kit_adapt/`、
+>   以及 `OS.isHarmony` 分支、挖孔/安全区、跨设备接续等调用点）之外，其余代码应尽量与 PiliNara 保持一致，
+>   以便后续继续同步上游。
+> - 目前仅保证 HarmonyOS 目标可编译、可运行到主要流程；未适配的功能见 `AGENT.md` 中的 TODO 清单。
+
+## 编译运行
+
+> [!TIP]
+> 当前项目编译 API 已经提升到了 26.0.0，请在华为官网下载最新的配套 IDE 和 SDK 使用，防止编译异常。
+
+- 1、配置鸿蒙flutter3.44.9环境，参考[鸿蒙flutter3.44.9](https://gitcode.com/CPF-Flutter/flutter_flutter/tree/oh-3.44.9-dev)
+
+- 1.5、打上鸿蒙渲染相关补丁（首次构建前执行一次，幂等）：
+
+  ```bash
+  bash tool/apply_patches.sh                                        # macOS / Linux / git-bash
+  powershell -ExecutionPolicy Bypass -File tool\apply_patches.ps1   # Windows
+  ```
+
+  补丁内容与原理见 [tool/patches/README.md](tool/patches/README.md)。不打也能编译通过，只是视频/网页的平台视图无法进入硬件合成。
+
+- 2、通过vscode运行启动配置或是build_hap任务以确保应用内所需环境变量正确写入
+
+若遇到类似 **Package not available (the pubspec for image_picker 1.1.2 from git has version 1.0.2).**
+这样的报错，可参考[这篇掘金](https://juejin.cn/post/7602936997175132212)。
+
+### 欢迎参与开发适配，让鸿蒙 PiliNara 更完善
+
+## 感谢
+
+- [PiliNara](https://github.com/Starfallan/PiliNara) 上游作者
+- PiliPlus [上游](https://github.com/bggRGjQaUbCoE/PiliPlus)
+- [dev4harmony/flutter-dev](https://github.com/orgs/dev4harmony/teams/flutter-dev) 成员
+- media_kit 适配者 [ErBW_s](https://github.com/ErBWs)
 - [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect)
 - [flutter_meedu_videoplayer](https://github.com/zezo357/flutter_meedu_videoplayer)
 - [media-kit](https://github.com/media-kit/media-kit)
@@ -423,12 +416,20 @@ yay -S pilinara-bin
 <br/>
 
 
-## Star History
-
-<a href="https://www.star-history.com/?repos=starfallan%2Fpilinara&type=date&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&legend=top-left" />
- </picture>
+## Star History
+
+
+
+<a href="https://www.star-history.com/?repos=starfallan%2Fpilinara&type=date&legend=bottom-right">
+
+ <picture>
+
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&theme=dark&legend=top-left" />
+
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&legend=top-left" />
+
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=starfallan/pilinara&type=date&legend=top-left" />
+
+ </picture>
+
 </a>
