@@ -2280,10 +2280,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             // 默认模式：控制系统音量
             FlutterVolumeController.updateShowSystemUI(false);
             await FlutterVolumeController.setVolume(volume);
-            actualVolume.value =
-                await FlutterVolumeController.getVolume() ?? actualVolume.value;
+            FlutterVolumeController.getVolume().then(
+              (value) => actualVolume.value = value ?? actualVolume.value,
+            );
           }
         }
+        this.volume.value = volume;
       } catch (err) {
         if (kDebugMode) debugPrint(err.toString());
       }
