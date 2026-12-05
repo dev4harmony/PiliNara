@@ -87,7 +87,7 @@ class _RcmdPageState extends State<RcmdPage>
     super.build(context);
     final colorScheme = ColorScheme.of(context);
     final child = Container(
-      clipBehavior: Clip.none,
+      clipBehavior: Clip.hardEdge,
       margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: NativeTopRefreshIndicator(
