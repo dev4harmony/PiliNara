@@ -1,10 +1,5 @@
 import 'dart:io';
 
-import 'package:PiliPlus/common/assets.dart';
-import 'package:PiliPlus/utils/desktop/tray_controller.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi;
-import 'package:PiliPlus/utils/desktop/window_controller.dart';
-import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
@@ -15,22 +10,22 @@ import 'package:PiliPlus/main.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
+import 'package:PiliPlus/utils/desktop/tray_controller.dart';
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nativeapi/nativeapi.dart' as nativeapi;
 import 'package:os_type/os_type.dart';
-import 'package:win32/win32.dart' as kernel32;
 
 class MainApp extends StatefulWidget {
   const MainApp({super.key});
@@ -119,6 +114,9 @@ class _MainAppState extends PopScopeState<MainApp>
         _mainController.useBottomNav = size.width < Pref.sideBarThreshold;
       } else {
         _mainController.useBottomNav = size.isPortrait;
+      }
+      if (OS.isHarmony && Pref.hdsLandscapeNavBar) {
+        _mainController.useBottomNav = true;
       }
     }
     // 横竖屏切换时同步原生 HDS 沉浸底栏/顶栏显隐
