@@ -7,6 +7,7 @@ import { formProvider } from "@kit.FormKit";
 import AbilityConstant from "@ohos.app.ability.AbilityConstant";
 import window from "@ohos.window";
 import { BackgroundTask } from "../common/BackgroundTask";
+import { exportAll } from "../media/CacheExport";
 import { playbackStateStore } from "../common/PlaybackStateStore";
 import type { PlaybackStateFetchResult } from "../common/PlaybackStateStore";
 import { AbilityAware, AbilityPluginBinding } from "@ohos/flutter_ohos";
@@ -552,6 +553,24 @@ export default class HarmonyChannel implements FlutterPlugin, AbilityAware {
       case "addUpToDesktop": {
         await this.addUpToDesktop(call);
         result.success(true);
+        break;
+      }
+      case "exportCacheToAlbum": {
+        // 缓存合成 + 入相册。Dart 只给缓存目录，其余（投稿名、轨道路径、
+        // 合成、相册落盘）全在原生。
+        const dirs = call.argument("entryDirs") as string[];
+        try {
+          // 用注入的 ability context：插件类里 getContext() 不保证拿得到
+          // UIAbilityContext，而相册创建弹窗要求真实的 ability context。
+          const ctx = this.lastAbilityContext;
+          if (ctx === null) {
+            throw new Error("缺少 Ability 上下文");
+          }
+          await exportAll(ctx, dirs ?? []);
+          result.success(null);
+        } catch (err) {
+          result.error("EXPORT_FAILED", (err as Error).message ?? `${err}`, null);
+        }
         break;
       }
       default:

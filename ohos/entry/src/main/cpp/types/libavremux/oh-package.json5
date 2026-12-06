@@ -1,0 +1,6 @@
+{
+  "name": "libavremux.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "AVCodec Kit demux/mux remux for cache export"
+}

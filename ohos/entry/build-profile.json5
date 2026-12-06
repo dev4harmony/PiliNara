@@ -2,6 +2,8 @@
   apiType: "stageMode",
   buildOption: {
     externalNativeOptions: {
+      // 缓存导出用：AVCodec Kit 的解封装/封装只有 C API，ArkTS 无对应能力。
+      path: "./src/main/cpp/CMakeLists.txt",
       abiFilters: ["arm64-v8a"],
     },
     nativeLib: {

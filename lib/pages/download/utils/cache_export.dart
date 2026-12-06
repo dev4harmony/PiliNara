@@ -1,3 +1,4 @@
+import 'package:PiliPlus/harmony_adapt/download/cache_export.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -8,6 +9,11 @@ const _exportDialogTag = 'download-export';
 
 /// 导出单个条目，带进度弹窗。
 Future<void> exportDownloadEntry(BiliDownloadEntryInfo entry) async {
+  // 鸿蒙走原生合成入相册，没有字节级进度，动画与提示都在适配层里。
+  if (isHarmonyExport) {
+    await exportCacheOnHarmony([entry]);
+    return;
+  }
   if (!await ImageUtils.checkPermissionDependOnSdkInt()) {
     return;
   }
@@ -28,6 +34,10 @@ Future<void> exportDownloadEntry(BiliDownloadEntryInfo entry) async {
 Future<void> exportDownloadEntries(
   Iterable<BiliDownloadEntryInfo> entries,
 ) async {
+  if (isHarmonyExport) {
+    await exportCacheOnHarmony(entries);
+    return;
+  }
   if (!await ImageUtils.checkPermissionDependOnSdkInt()) {
     return;
   }

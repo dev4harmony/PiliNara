@@ -6,5 +6,8 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {},
+  "dependencies": {
+    // 缓存导出用的 NAPI 模块（AVCodec Kit 解封装/封装），见 src/main/cpp。
+    "libavremux.so": "file:./src/main/cpp/types/libavremux"
+  },
 }

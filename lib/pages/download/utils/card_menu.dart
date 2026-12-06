@@ -9,6 +9,7 @@ import 'package:PiliPlus/services/download/download_folder_service.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:os_type/os_type.dart';
 
 /// 一次放进菜单的文件夹快捷项上限，其余走选择器。
 const _quickAddLimit = 5;
@@ -79,7 +80,7 @@ List<PopupMenuEntry<void>> buildGroupCardMenuItems({
     return const <PopupMenuEntry<void>>[];
   }
   return [
-    if (Platform.isAndroid)
+    if (Platform.isAndroid || OS.isHarmony)
       CustomPopupMenuItem<void>(
         height: 38,
         child: const Text('导出', style: TextStyle(fontSize: 13)),

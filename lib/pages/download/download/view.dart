@@ -34,6 +34,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
     hide SliverGridDelegateWithMaxCrossAxisExtent;
+import 'package:os_type/os_type.dart';
 
 class DownloadPage extends StatefulWidget {
   const DownloadPage({super.key});
@@ -174,7 +175,7 @@ class _DownloadPageState extends State<DownloadPage>
             context: context,
             items: [
               const CustomPopupMenuItem(value: 0, child: Text('重命名')),
-              if (Platform.isAndroid)
+              if (Platform.isAndroid || OS.isHarmony)
                 const CustomPopupMenuItem(value: 1, child: Text('导出')),
               CustomPopupMenuItem(
                 value: 2,
@@ -357,7 +358,7 @@ class _DownloadPageState extends State<DownloadPage>
                     : _addSelectedToFolders,
                 child: const Text('添加到'),
               ),
-              if (Platform.isAndroid)
+              if (Platform.isAndroid || OS.isHarmony)
                 TextButton(
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,

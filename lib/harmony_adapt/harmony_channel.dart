@@ -632,6 +632,17 @@ abstract class HarmonyChannel {
     });
   }
 
+  /// 缓存导出（仅鸿蒙）：把选中的缓存目录交给原生合成 mp4 并存入相册。
+  ///
+  /// 投稿名、轨道文件名、合成与相册落盘都在原生，Dart 只传目录并等结果；
+  /// 失败时原生抛 PlatformException，交给调用方统一提示。
+  static Future<void> exportCacheToAlbum(List<String> entryDirs) async {
+    if (!OS.isHarmony) return;
+    await _channel.invokeMethod('exportCacheToAlbum', {
+      'entryDirs': entryDirs,
+    });
+  }
+
   /// 横屏小窗的缩放比例固定值
   static const _miniWindowLandscapeScale = 0.75;
 
