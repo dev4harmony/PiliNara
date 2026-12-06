@@ -39,6 +39,7 @@ import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/player_rebuild_queue.dart';
+import 'package:PiliPlus/services/media_kit_state.dart';
 import 'package:PiliPlus/services/live_pip_overlay_service.dart';
 import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
@@ -1495,6 +1496,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   Future<Player> _initPlayer(OhosOutput? output) async {
     assert(_videoPlayerController == null);
+    // libmpv 未能加载时（系统库缺符号，见 services/media_kit_state.dart），
+    // 再构造 Player 只会抛出一个语义不明的原生异常。这里直接给出可读原因，
+    // 由上层 catch 落到 DataStatus.error，播放页显示「播放器不可用」。
+    if (!mediaKitReady) {
+      throw StateError('播放器组件未能初始化（libmpv 加载失败）');
+    }
     if (PlatformUtils.isMobile && Pref.enableAppVolume) {
       // 移动平台应用内音量模式：初始化系统音量
       systemVolume.value = (await FlutterVolumeController.getVolume()) ?? 1.0;

@@ -23,6 +23,7 @@ import 'package:PiliPlus/services/download/download_folder_service.dart';
 import 'package:PiliPlus/services/download/download_library_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/services/logger.dart';
+import 'package:PiliPlus/services/media_kit_state.dart';
 import 'package:PiliPlus/services/route_stack_observer.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
@@ -112,9 +113,22 @@ Future<void> _initAppPath() async {
   appSupportDirPath = (await getApplicationSupportDirectory()).path;
 }
 
+void _initMediaKit() {
+  try {
+    MediaKit.ensureInitialized();
+    mediaKitReady = true;
+  } catch (e, s) {
+    mediaKitReady = false;
+    if (kDebugMode) {
+      debugPrint('MediaKit init failed: $e\n$s');
+    }
+    logger.e('MediaKit init failed', error: e, stackTrace: s);
+  }
+}
+
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  _initMediaKit();
   await _initAppPath();
   try {
     await GStorage.init();
