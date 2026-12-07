@@ -67,7 +67,6 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:floating/floating.dart';
 import 'package:flutter/foundation.dart'
     show ValueNotifier, clampDouble, kDebugMode;
@@ -244,6 +243,43 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int? _stallLastPosition;
   int _stallTicks = 0;
   bool _audioInterrupted = false;
+
+  // 鸿蒙弱网下外挂音轨（audio-files）会因连接失败被 mpv 从 track-list 彻底移除，
+  // 只剩 auto/no 两个伪项：画面继续正常播放，却永久无声。这种丢失不能靠
+  // media_kit 的 playback guard 救——guard 只在 hasAudio 为真时补救，而音轨被
+  // 移除后 hasAudio 已是 false，它判定"这个片源本来就没有音频"直接跳过。
+  //
+  // 恢复只能由打开失败事件驱动（不轮询）：mpv 报 "Can not open external file"
+  // 时重新挂载一次外挂音轨。用缓存 URL 先试，失败按退避重试，并限制次数。
+  int _audioReviveAttempts = 0;
+  Timer? _audioReviveTimer;
+  DateTime? _audioReviveNextAt;
+
+  /// 同一片源最多重新挂载几次外挂音轨，超过即放弃（避免对确实拿不到的流死循环）
+  static const int _maxAudioReviveAttempts = 6;
+
+  // 视频流（主文件）打开失败的重新拉取。
+  //
+  // 视频与音轨的关键差异：音轨重挂用的是同一条已缓存 URL（失败可以退让），而
+  // 视频重开换的是整条播放源。B 站 CDN 链接带 deadline/upsig 签名，切网后旧
+  // 签名可能已失效，重放旧 URL 注定失败。所以这里的策略分两段：
+  //   1. 快速段：重开缓存 URL（多数瞬时抖动在这一步就好了）
+  //   2. 慢速段：改由页面重新请求 playurl 换新签名，并以长间隔持续重试
+  //
+  // 计数语义是"连续失败次数"，播放真正恢复即清零——绝不能让它变成一次性的
+  // 累计预算，否则同一播放器生命周期内累计若干次错误后就永久放弃。
+  int _streamRetryAttempts = 0;
+  Timer? _streamRetryTimer;
+  DateTime? _streamRetryNextAt;
+
+  /// 快速段（重开缓存 URL）的尝试次数上限，超过后转入慢速段
+  static const int _streamRetryFastAttempts = 3;
+
+  /// 快速段的退避基数：2.5s、5s、10s…
+  static const Duration _streamRetryFastBase = Duration(milliseconds: 2500);
+
+  /// 慢速段的固定间隔：换签名有网络开销，不宜过密
+  static const Duration _streamRetrySlowInterval = Duration(seconds: 30);
 
   Box setting = GStorage.setting;
 
@@ -1709,7 +1745,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       Media(
         dataSource.videoSource,
         start: isLive ? null : Duration(milliseconds: positionInMilliseconds),
-        extras: audioUri == null ? null : {'audio-files': '"$audioUri"'},
+        // 与 _createVideoController 保持一致：值不加引号。mpv 按字面处理该属性，
+        // 之前写成 '"$audioUri"' 会让引号成为路径的一部分，日志表现为
+        // `Cannot open file '"https://...'`，即重试反而把音轨彻底弄坏。
+        extras: audioUri == null ? null : {'audio-files': audioUri},
       ),
       play: true,
     );
@@ -1825,6 +1864,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _stopWakeLockTimer();
           _updatePlaybackState();
           WakelockPlus.enable();
+          // 播放真正恢复：连续失败计数到此为止，下次再出问题重新从快速段开始。
+          _resetStreamRetry();
 
           if (_isAutoEnterPip &&
               _autoAudioState != AutoAudioOnlyState.autoAudioOnly) {
@@ -1934,55 +1975,29 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             event.startsWith("Failed to open file")) {
           return;
         }
-        if (isLive) {
-          if (event.startsWith('tcp: ffurl_read returned ') ||
-              event.startsWith("Failed to open https://") ||
-              event.startsWith("Can not open external file https://")) {
-            Timer(const Duration(milliseconds: 3000), refreshPlayer);
-          }
+        // 外挂音轨打不开：画面可能完全正常，只是没有声音（弱网下最常见）。
+        // 单独处理，只重挂音轨，不动画面。
+        if (_isExternalAudioOpenFailure(event)) {
+          _scheduleAudioRevive();
           return;
         }
-        if (event.startsWith("Failed to open https://") ||
-            event.startsWith("Can not open external file https://") ||
-            //tcp: ffurl_read returned 0xdfb9b0bb
-            //tcp: ffurl_read returned 0xffffff99
-            event.startsWith('tcp: ffurl_read returned ')) {
-          EasyThrottle.throttle(
-            'controllerStream.error.listen',
-            const Duration(milliseconds: 10000),
-            () => Timer(const Duration(milliseconds: 3000), () {
-              // if (kDebugMode) {
-              //   debugPrint("isBuffering.value: ${isBuffering.value}");
-              // }
-              // if (kDebugMode) {
-              //   debugPrint("_buffered.value: ${_buffered.value}");
-              // }
-              if (isBuffering.value && buffered.value == 0) {
-                final customHost = VideoUtils.customCDNUrl;
-                SmartDialog.showToast(
-                  customHost == null
-                      ? '视频链接打开失败，重试中'
-                      : '视频链接打开失败，重试中\n当前自定义CDN节点：$customHost，持续失败可尝试更换或清除',
-                  displayTime: customHost == null
-                      ? const Duration(milliseconds: 500)
-                      : const Duration(milliseconds: 3000),
-                );
-                refreshPlayer();
-              }
-            }),
-          );
-        } else if (event.contains('Invalid NAL unit size') ||
+        if (event.startsWith('Could not open codec')) {
+          SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
+          return;
+        }
+        if (event.contains('Invalid NAL unit size') ||
             event.contains('Error splitting the input into NAL') ||
             event.contains('Stream ends prematurely')) {
-          EasyThrottle.throttle(
-            'controllerStream.nal.error',
-            const Duration(milliseconds: 5000),
-            refreshPlayer,
-          );
           Utils.reportError(event);
-        } else if (event.startsWith('Could not open codec')) {
-          SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
-        } else if (!onlyPlayAudio.value) {
+          _scheduleStreamRecover();
+          return;
+        }
+        // 视频流打不开 / TCP 读失败：重开整条播放源。
+        if (_isStreamOpenFailure(event)) {
+          _scheduleStreamRecover();
+          return;
+        }
+        if (!onlyPlayAudio.value) {
           if (event.startsWith("error running") ||
               event.startsWith("Failed to open .") ||
               event.startsWith("Cannot open") ||
@@ -1996,10 +2011,187 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     ];
   }
 
+  /// 是否为"外挂音轨打开失败"。
+  ///
+  /// mpv 对外部音轨失败单独报这一条，和视频流失败同格式但语义完全不同：
+  /// 画面可以完全正常，只是没有声音。必须在校验 [DataSource.audioSource]
+  /// 之后才认，否则会把视频流失败误当成音频问题去重挂音轨。
+  bool _isExternalAudioOpenFailure(String event) {
+    if (isLive || dataSource.audioSource.isNullOrEmpty) return false;
+    if (event.startsWith("Can not open external file")) return true;
+    // 弱网下更常见的是这条：连接层直接失败，mpv 不区分外部音轨与主文件。
+    // 只有确认音频源存在、且事件里出现的正是这条音频 URL 时才认。
+    return event.startsWith("Failed to open") &&
+        dataSource.audioSource!.isNotEmpty &&
+        event.contains(dataSource.audioSource!.split('?').first);
+  }
+
+  /// 是否为"视频流/主文件打开失败"，需要重开整条播放源。
+  bool _isStreamOpenFailure(String event) =>
+      event.startsWith("Failed to open https://") ||
+      event.startsWith("Can not open external file https://") ||
+      //tcp: ffurl_read returned 0xdfb9b0bb
+      //tcp: ffurl_read returned 0xffffff99
+      event.startsWith('tcp: ffurl_read returned ');
+
+  /// 视频流打不开时的重新拉取调度（见 [_streamRetryAttempts] 字段注释）。
+  ///
+  /// 事件驱动不轮询；所有尝试都先设退避，绝不在上一次失败尚未退避时立刻再打
+  /// 一次——连续几个错误事件就能把快速段的预算瞬间耗尽，这正是原实现的毛病。
+  void _scheduleStreamRecover() {
+    if (_streamRetryTimer != null) return;
+    final now = DateTime.now();
+    final nextAt = _streamRetryNextAt;
+    final delay = nextAt == null ? Duration.zero : nextAt.difference(now);
+    _streamRetryTimer = Timer(
+      delay.isNegative ? Duration.zero : delay,
+      () {
+        _streamRetryTimer = null;
+        unawaited(_recoverStream());
+      },
+    );
+  }
+
+  /// 播放真正恢复时清零连续失败计数（见 [_streamRetryAttempts] 字段注释）。
+  void _resetStreamRetry() {
+    if (_streamRetryTimer == null && _streamRetryNextAt == null) {
+      _streamRetryAttempts = 0;
+      return;
+    }
+    _streamRetryTimer?.cancel();
+    _streamRetryTimer = null;
+    _streamRetryNextAt = null;
+    _streamRetryAttempts = 0;
+  }
+
+  /// 重新打开整条播放源。直播与点播共用，点播会从当前进度续播。
+  Future<void> _recoverStream() async {
+    if (_videoPlayerController == null) return;
+    _streamRetryAttempts++;
+    // 直播没有可续播的进度，且换流靠同一通道即可，始终走快速段。
+    final fast = isLive || _streamRetryAttempts <= _streamRetryFastAttempts;
+    if (kDebugMode) {
+      debugPrint(
+        '[stream-recover] reopening (attempt $_streamRetryAttempts, '
+        '${fast ? 'cache-url' : 'refresh-playurl'})',
+      );
+    }
+    if (_streamRetryAttempts == 1 && !isLive) {
+      final customHost = VideoUtils.customCDNUrl;
+      SmartDialog.showToast(
+        customHost == null
+            ? '视频链接打开失败，重试中'
+            : '视频链接打开失败，重试中\n当前自定义CDN节点：$customHost，持续失败可尝试更换或清除',
+        displayTime: customHost == null
+            ? const Duration(milliseconds: 800)
+            : const Duration(milliseconds: 3000),
+      );
+    }
+    // 先设退避再做动作：refreshPlayer() 失败时只返回 false、不抛异常，
+    // 把退避写在 catch 里等于失败路径永远不退避。
+    _streamRetryNextAt = DateTime.now().add(
+      fast
+          ? _streamRetryFastBackoff(_streamRetryAttempts)
+          : _streamRetrySlowInterval,
+    );
+    if (fast) {
+      try {
+        await refreshPlayer();
+      } catch (e) {
+        if (kDebugMode) debugPrint('[stream-recover] refresh failed: $e');
+      }
+    } else {
+      // 缓存 URL 已反复失败：改由页面重新请求 playurl 换新签名。
+      // 切网或超时后旧签名的 deadline/upsig 可能已失效，重放旧 URL 只会继续失败。
+      _requestStreamReload();
+    }
+  }
+
+  /// 请求页面控制器重新取流（换新签名）。
+  ///
+  /// sourceOwner 是当前持有播放器的页面控制器（视频页提供 queryVideoUrl），
+  /// 用 dynamic 调用以免播放器层反向依赖页面层。
+  void _requestStreamReload() {
+    final owner = sourceOwner;
+    if (owner == null) return;
+    try {
+      (owner as dynamic).queryVideoUrl(fromReset: true);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[stream-recover] reload request failed: $e');
+    }
+  }
+
+  /// 快速段退避：2.5s、5s、10s
+  static Duration _streamRetryFastBackoff(int attempt) {
+    final shift = (attempt - 1).clamp(0, 2);
+    return _streamRetryFastBase * (1 << shift);
+  }
+
+  /// 外挂音轨打开失败后的重挂调度（见 [_audioReviveAttempts] 字段注释）。
+  ///
+  /// 事件驱动，不轮询：只有 mpv 明确报出音轨打开失败才走到这里。用缓存 URL
+  /// 先试，仍失败则按 2/4/8… 秒退避重试，超过上限放弃——弱网下这条 URL
+  /// 往往在链路恢复后就能打开，退避正好给网络留出恢复时间。
+  void _scheduleAudioRevive() {
+    if (!OS.isHarmony) return;
+    if (_audioReviveTimer != null) return;
+    if (_audioReviveAttempts >= _maxAudioReviveAttempts) return;
+    final now = DateTime.now();
+    final nextAt = _audioReviveNextAt;
+    final delay = nextAt == null ? Duration.zero : nextAt.difference(now);
+    _audioReviveTimer = Timer(
+      delay.isNegative ? Duration.zero : delay,
+      () {
+        _audioReviveTimer = null;
+        unawaited(_reviveExternalAudio());
+      },
+    );
+  }
+
+  /// 重新挂载外挂音轨并选中。
+  Future<void> _reviveExternalAudio() async {
+    final p = _videoPlayerController?.platform?.maybeAsNativePlayer;
+    if (p == null || p.disposed) return;
+    final uri = dataSource.audioSource;
+    if (uri.isNullOrEmpty) return;
+    _audioReviveAttempts++;
+    if (kDebugMode) {
+      debugPrint(
+        '[audio-revive] external audio lost, re-adding '
+        '(attempt $_audioReviveAttempts/$_maxAudioReviveAttempts)',
+      );
+    }
+    try {
+      await p.command(['audio-add', uri!, 'select', 'external', 'auto']);
+      // 挂上即可，成功与否由下一次失败事件决定，不在这里轮询校验。
+      _audioReviveNextAt = null;
+    } catch (e) {
+      _audioReviveNextAt = DateTime.now().add(
+        _audioReviveBackoff(_audioReviveAttempts),
+      );
+      if (kDebugMode) debugPrint('[audio-revive] failed: $e');
+    }
+  }
+
+  /// 重挂外挂音轨的退避间隔：2s、4s、8s…，上限 30s
+  static Duration _audioReviveBackoff(int attempt) {
+    final shift = (attempt - 1).clamp(0, 4);
+    final seconds = 2 << shift;
+    return Duration(seconds: seconds > 30 ? 30 : seconds);
+  }
+
   /// 移除事件监听
   void _removeListeners() {
     _stallWatchdog?.cancel();
     _stallWatchdog = null;
+    _audioReviveTimer?.cancel();
+    _audioReviveTimer = null;
+    _audioReviveAttempts = 0;
+    _audioReviveNextAt = null;
+    _streamRetryTimer?.cancel();
+    _streamRetryTimer = null;
+    _streamRetryAttempts = 0;
+    _streamRetryNextAt = null;
     if (Floating().onPipAction == _onPipAction) {
       Floating().onPipAction = null;
     }
