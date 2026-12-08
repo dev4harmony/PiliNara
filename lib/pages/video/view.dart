@@ -694,6 +694,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     addObserverMobile(this);
+    WindowFacts.foldTransition.addListener(_onFoldTransitionChange);
   }
 
   // 获取视频资源，初始化播放器
@@ -717,6 +718,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     videoDetailController.playedTime = position;
     videoDetailController.danmakuMaskController.updatePosition(position);
+  }
+
+  void _onFoldTransitionChange() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   @override
@@ -914,6 +920,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void dispose() {
     _autoEnterFullScreenTimer?.cancel();
+    WindowFacts.foldTransition.removeListener(_onFoldTransitionChange);
     VideoStackManager.decrement(); // 减少视频页面层级追踪
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
     if (identical(videoDetailController.pageOwner, this)) {
@@ -1340,6 +1347,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (!mounted ||
           _lifecycleState != AppLifecycleState.resumed ||
           player.foregroundResyncing ||
+          WindowFacts.foldTransition.value ||
           isPortrait ||
           isFullScreen) {
         return;
@@ -1377,7 +1385,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       final player = videoDetailController.plPlayerController;
       final aspectIsOrientation =
           !OS.isHarmony ||
-          (!WindowFacts.isMiniWindow && !WindowFacts.isWindowMode);
+          (!WindowFacts.isMiniWindow &&
+              !WindowFacts.isWindowMode &&
+              !WindowFacts.foldTransition.value);
       if (!isPortrait && !isFullScreen && aspectIsOrientation) {
         _scheduleAutoFullScreen();
       } else {
