@@ -423,7 +423,7 @@ List<SettingsModel> get playSettings => [
       leading: const Icon(Icons.picture_in_picture_outlined),
       setKey: SettingBoxKey.autoPiP,
       defaultVal: false,
-      onChanged: Platform.isAndroid
+      onChanged: Platform.isAndroid || OS.isHarmony
           ? (val) {
               if (val && !videoPlayerServiceHandler!.enableBackgroundPlay) {
                 SmartDialog.showToast('建议开启后台音频服务');
@@ -431,7 +431,6 @@ List<SettingsModel> get playSettings => [
             }
           : null,
     ),
-  // PiP on iOS only shows the video frames, without danmaku.
   if (Platform.isAndroid || OS.isHarmony)
     const SwitchModel(
       title: '应用内小窗转后台画中画（实验性）',
@@ -440,7 +439,8 @@ List<SettingsModel> get playSettings => [
       setKey: SettingBoxKey.enableInAppPipToSystemPip,
       defaultVal: true,
     ),
-  if (Platform.isAndroid)
+  // PiP on iOS only shows the video frames, without danmaku.
+  if (Platform.isAndroid || OS.isHarmony)
     const SwitchModel(
       title: '画中画不加载弹幕',
       subtitle: '当弹幕开关开启时，小窗屏蔽弹幕以获得较好的体验',
