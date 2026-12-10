@@ -28,6 +28,7 @@ import 'package:PiliPlus/services/route_stack_observer.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -57,12 +58,11 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi show Size, Rectangle;
 import 'package:os_type/os_type.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
-import 'package:window_manager/window_manager.dart' hide calcWindowPosition;
+import 'package:window_manager/window_manager.dart';
 
 WebViewEnvironment? webViewEnvironment;
 
@@ -194,7 +194,7 @@ void main() async {
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);
 
   // ESC 全平台注册：平板/手机外接键盘也可用（PageRoute 默认不消费 escape）
-  FocusManager.instance.addEarlyKeyEventHandler(_onKeyEvent);
+  FocusManager.instance.addEarlyKeyEventHandler(onAppKeyEvent);
 
   if (OS.isHarmony) {
     // 鸿蒙窗口域初始化（唯一入口）：按窗口状态选系统栏模式（自由多窗下隐藏
@@ -302,19 +302,25 @@ void main() async {
       final showTitleBar = Pref.showWindowTitleBar;
       // macOS 隐藏标题栏时改用 contentUnderTitleBar，保持窗口可拖动
       final useContentUnderTitleBar = Platform.isMacOS && !showTitleBar;
-      final (nativeapi.Size minSize, nativeapi.Rectangle bounds) =
-          calcWindowBounds();
+      final (:bounds, :shouldMaximize) = calcWindowBounds();
       window
         ..titleBarStyle = useContentUnderTitleBar || showTitleBar
             ? .normal
             : .hidden
         ..isWindowControlButtonsVisible = true
         ..bounds = bounds
-        ..minimumSize = minSize
+        ..minimumSize = DeviceUtils.desktopMinSize
         ..isVisibleInTaskbar = true
         ..title = Constants.appName;
       if (useContentUnderTitleBar) window.setContentUnderTitleBar(true);
-      if (Pref.isWindowMaximized) window.maximize();
+      // phosh 等 Wayland 手机/平板的面板是 layer-shell，窗口以全屏状态恢复时
+      // 会压在状态栏下面（GDK 不感知 exclusive zone）。
+      if (Platform.isLinux && window.isFullScreen) window.isFullScreen = false;
+      // Windows / macOS 有正常的 workArea，且已有 WindowController 的源头
+      // 守卫，这里只给 Linux 上的 phosh 兜底。
+      if (Pref.isWindowMaximized || (Platform.isLinux && shouldMaximize)) {
+        window.maximize();
+      }
       void show([_]) => window
         ..focus()
         ..show();
@@ -328,12 +334,21 @@ void main() async {
   }
 }
 
-KeyEventResult _onKeyEvent(KeyEvent event) {
-  if (event.logicalKey == LogicalKeyboardKey.escape && event is KeyDownEvent) {
-    MyApp._onBack();
-    return KeyEventResult.handled;
+KeyEventResult onAppKeyEvent(KeyEvent event) {
+  if (event is KeyDownEvent && event.logicalKey == .escape) {
+    onAppBack();
+    return .handled;
   }
-  return KeyEventResult.ignored;
+  return .ignored;
+}
+
+void onAppBack() {
+  if (SmartDialog.checkExist()) {
+    SmartDialog.dismiss();
+    return;
+  }
+
+  Get.key.currentState?.maybePop();
 }
 
 class MyApp extends StatelessWidget {
@@ -341,26 +356,6 @@ class MyApp extends StatelessWidget {
 
   static ColorScheme? _light, _dark;
   static final shellBarsObserver = ShellBarsObserver.instance;
-
-  static void _onBack() {
-    if (SmartDialog.checkExist()) {
-      SmartDialog.dismiss();
-      return;
-    }
-
-    final route = Get.routing.route;
-    if (route is GetPageRoute) {
-      if (route.popDisposition == .doNotPop) {
-        route.onPopInvokedWithResult(false, null);
-        return;
-      }
-    }
-
-    final navigator = Get.key.currentState;
-    if (navigator?.canPop() ?? false) {
-      navigator!.pop();
-    }
-  }
 
   static (ThemeData, ThemeData) getAllTheme() {
     final dynamicColor = _light != null && _dark != null && Pref.dynamicColor;
@@ -530,7 +525,7 @@ class MyApp extends StatelessWidget {
       );
     }
     return BackDetector(
-      onBack: _onBack,
+      onBack: onAppBack,
       child: child,
     );
   }

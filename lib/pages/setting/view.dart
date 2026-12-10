@@ -110,7 +110,6 @@ class _SettingPageState extends State<SettingPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-
     theme = Theme.of(context);
     _isPortrait = MediaQuery.sizeOf(context).isPortrait;
   }

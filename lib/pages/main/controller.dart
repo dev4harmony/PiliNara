@@ -38,12 +38,14 @@ class MainController extends GetxController
   RxBool? showBottomBar;
   late final bool hideBottomBar;
   late final barHideType = Pref.barHideType;
-  bool _useBottomNav = false;
-  bool get useBottomNav => _useBottomNav;
+  bool _preferBottomNav = false;
+  bool get useBottomNav => !useSideBar && _preferBottomNav;
   set useBottomNav(bool value) {
-    if (_useBottomNav == value) return;
-    _useBottomNav = value;
-    _syncNativeTopBarActive();
+    final prev = useBottomNav;
+    _preferBottomNav = value;
+    if (prev != useBottomNav) {
+      _syncNativeTopBarActive();
+    }
   }
 
   late dynamic controller;
@@ -96,7 +98,7 @@ class MainController extends GetxController
 
   /// useNativeTopBar / useBottomNav 任一变化后重算顶栏是否生效
   void _syncNativeTopBarActive() {
-    nativeTopBarActive.value = useNativeTopBar.value && _useBottomNav;
+    nativeTopBarActive.value = useNativeTopBar.value && useBottomNav;
   }
 
   final floatingNavBar = Pref.floatingNavBar;
