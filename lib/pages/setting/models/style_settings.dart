@@ -205,6 +205,12 @@ List<SettingsModel> get styleSettings => [
     defaultVal: true,
     onChanged: (value) => GlobalData().showMedal = value,
   ),
+  const SwitchModel(
+    title: '显示缓存按钮',
+    leading: Icon(Icons.download_outlined),
+    setKey: SettingBoxKey.showCacheBtn,
+    defaultVal: true,
+  ),
   SwitchModel(
     title: '展示头像/评论/动态装饰',
     leading: const Icon(MdiIcons.stickerCircleOutline),

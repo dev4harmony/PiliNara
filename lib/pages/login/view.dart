@@ -1,6 +1,8 @@
+import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'dart:io';
 
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/common/dial_prefix.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -10,7 +12,6 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/login/web_login_view.dart';
-import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/widget_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -37,14 +38,22 @@ class _LoginPageState extends State<LoginPage> {
   // 二维码生成时间
   bool showPassword = false;
   GlobalKey globalKey = GlobalKey();
+  late bool isPortrait;
+  late ThemeData theme;
+  late EdgeInsets padding;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _loginPageCtr.didChangeDependencies(context);
+    theme = Theme.of(context);
+    isPortrait = MediaQuery.sizeOf(context).isPortrait;
+    padding =
+        MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
+        const EdgeInsets.only(bottom: 25);
   }
 
-  Widget loginByQRCode(ThemeData theme) {
+  Widget loginByQRCode() {
     return Column(
       children: [
         const SizedBox(height: 20),
@@ -171,7 +180,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget loginByCookie(ThemeData theme) {
+  Widget loginByCookie() {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -256,7 +265,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  Widget loginByPassword(ThemeData theme) {
+  Widget loginByPassword() {
     return Column(
       children: [
         const SizedBox(height: 20),
@@ -407,7 +416,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget loginBySmS(ThemeData theme) {
+  Widget loginBySmS() {
     return Column(
       children: [
         const SizedBox(height: 20),
@@ -557,15 +566,8 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  late EdgeInsets padding;
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    padding =
-        MediaQuery.viewPaddingOf(context).copyWith(top: 0) +
-        const EdgeInsets.only(bottom: 25);
-    final isLandscape = !MediaQuery.sizeOf(context).isPortrait;
     return SimpleScaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -576,7 +578,7 @@ class _LoginPageState extends State<LoginPage> {
         title: Row(
           children: [
             const Text('登录'),
-            if (isLandscape)
+            if (!isPortrait)
               Expanded(
                 child: Align(
                   alignment: Alignment.centerRight,
@@ -618,34 +620,41 @@ class _LoginPageState extends State<LoginPage> {
               ),
           ],
         ),
-        bottom: !isLandscape
-            ? TabBar(
-                tabs: const [
-                  Tab(icon: Icon(Icons.password), text: '密码'),
-                  Tab(icon: Icon(Icons.sms_outlined), text: '短信'),
-                  Tab(icon: Icon(Icons.qr_code), text: '扫码'),
-                  Tab(icon: Icon(Icons.cookie_outlined), text: 'Cookie'),
-                ],
-                controller: _loginPageCtr.tabController,
-              )
-            : null,
       ),
-      body: NotificationListener<ScrollStartNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.axis == Axis.horizontal) {
-            FocusScope.of(context).unfocus();
-          }
-          return false;
-        },
-        child: tabBarView(
-          controller: _loginPageCtr.tabController,
-          children: [
-            tabViewOuter(loginByPassword(theme)),
-            tabViewOuter(loginBySmS(theme)),
-            tabViewOuter(loginByQRCode(theme)),
-            tabViewOuter(loginByCookie(theme)),
-          ],
-        ),
+      body: Column(
+        children: [
+          if (isPortrait)
+            TabBar(
+              tabs: const [
+                Tab(icon: Icon(Icons.password), text: '密码'),
+                Tab(icon: Icon(Icons.sms_outlined), text: '短信'),
+                Tab(icon: Icon(Icons.qr_code), text: '扫码'),
+                Tab(icon: Icon(Icons.cookie_outlined), text: 'Cookie'),
+              ],
+              controller: _loginPageCtr.tabController,
+            ),
+          Expanded(
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.horizontal) {
+                  FocusScope.of(context).unfocus();
+                }
+                return false;
+              },
+              child: ViewInsetsSafeArea(
+                child: tabBarView(
+                  controller: _loginPageCtr.tabController,
+                  children: [
+                    tabViewOuter(loginByPassword()),
+                    tabViewOuter(loginBySmS()),
+                    tabViewOuter(loginByQRCode()),
+                    tabViewOuter(loginByCookie()),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

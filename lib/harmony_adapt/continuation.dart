@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart'
     show PlaylistSource;
 import 'package:PiliPlus/harmony_adapt/harmony_channel.dart';
+import 'package:PiliPlus/models/common/dynamic/article_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/pages/article/controller.dart';
+import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
@@ -56,7 +58,7 @@ abstract class HarmonyContinuation {
   static Map<String, dynamic> _articleState(ArticleController c) => {
     'type': 'article',
     'id': c.id,
-    'articleType': c.type,
+    'articleType': c.type.name,
   };
 
   /// 对端：按源端快照跳转到对应页面并恢复播放/暂停状态
@@ -151,6 +153,10 @@ abstract class HarmonyContinuation {
     if (id == null || type == null) {
       return;
     }
-    Get.toNamed('/articlePage', parameters: {'id': id, 'type': type});
+    final articleType = ArticleType.values.asNameMap()[type];
+    if (articleType == null) {
+      return;
+    }
+    ArticlePage.toArticlePage(id: id, type: articleType);
   }
 }
