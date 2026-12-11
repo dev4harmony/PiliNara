@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/pages/danmaku/controller.dart';
+import 'package:PiliPlus/pages/danmaku/controller_pool.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
@@ -57,10 +58,10 @@ class _PlDanmakuState extends State<PlDanmaku> {
         'pip=${widget.isPipMode}',
       );
     }
-    _plDanmakuController = PlDanmakuController(
-      widget.cid,
-      playerController,
-      widget.isFileSource,
+    _plDanmakuController = DanmakuControllerPool.acquire(
+      cid: widget.cid,
+      playerController: playerController,
+      isFileSource: widget.isFileSource,
     );
     if (playerController.enableShowDanmaku.value) {
       if (widget.isFileSource) {
@@ -229,7 +230,11 @@ class _PlDanmakuState extends State<PlDanmaku> {
     playerController
       ..removePositionListener(videoPositionListen)
       ..removeStatusLister(playerListener);
-    _plDanmakuController.dispose();
+    // 交还保活池而非直接销毁：进小窗时页面弹幕层必然卸载，若在此销毁，
+    // 合并 worker 的在飞任务会被 completeError（弹幕消失 + 报错），小窗侧
+    // 还要重走一次「下载 + spawn isolate + 解析拼音字典」的冷启动。
+    // 池内仍有其他持有者或宽限期内被重新取用时，控制器连同段缓存继续存活。
+    DanmakuControllerPool.release(_plDanmakuController);
     _controller = null;
     super.dispose();
   }

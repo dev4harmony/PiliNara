@@ -85,7 +85,13 @@ class PlDanmakuController {
     skipAdvanced: Pref.mergeDanmakuSkipAdvanced,
     skipBottom: Pref.mergeDanmakuSkipBottom,
   );
+  /// 已合并段数，仅用于调试日志（保活池交接时确认缓存确实被带过去了）。
+  int get debugMergedCount => _mergedSeg.length;
+
   void dispose() {
+    if (_disposed) {
+      return;
+    }
     if (kDebugMode) {
       debugPrint(
         '[PlDanmakuController] dispose instance=${identityHashCode(this)} '
@@ -111,7 +117,7 @@ class PlDanmakuController {
   }
 
   Future<void> queryDanmaku(int segmentIndex, {bool isPrefetch = false}) async {
-    if (_isFileSource) {
+    if (_isFileSource || _disposed) {
       return;
     }
     if (_requestedSeg.contains(segmentIndex)) {
@@ -202,6 +208,9 @@ class PlDanmakuController {
   }
 
   Future<void> handleDanmaku(int segmentIndex, List<DanmakuElem> elems) async {
+    if (_disposed) {
+      return;
+    }
     if (_isLogin) {
       for (final element in elems) {
         element.isSelf = element.midHash == _plPlayerController.midHash;
@@ -233,7 +242,8 @@ class PlDanmakuController {
   }
 
   Future<void> _mergeSegment(int segmentIndex) async {
-    if (_mergedSeg.contains(segmentIndex) ||
+    if (_disposed ||
+        _mergedSeg.contains(segmentIndex) ||
         _mergingSeg.contains(segmentIndex)) {
       return;
     }
@@ -304,12 +314,20 @@ class PlDanmakuController {
       _mergedSeg.add(segmentIndex);
       _storeDanmaku(merged);
     } catch (e, s) {
-      Utils.reportError(e, s);
+      // 取消不是错误：控制器退役时在飞任务会以 DanmakuMergeCancelled 收尾，
+      // 这条路径不该污染错误上报通道。
+      final cancelled = e is DanmakuMergeCancelled;
+      if (!cancelled) {
+        Utils.reportError(e, s);
+      }
       if (kDebugMode) {
         debugPrint(
-          '[DanmakuMerge] fallback segment=$segmentIndex error=$e',
+          '[DanmakuMerge] fallback segment=$segmentIndex '
+          '${cancelled ? 'cancelled' : 'error=$e'}',
         );
-        debugPrintStack(stackTrace: s);
+        if (!cancelled) {
+          debugPrintStack(stackTrace: s);
+        }
       }
       if (_disposed) {
         return;

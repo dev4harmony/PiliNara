@@ -11,6 +11,17 @@ import 'package:PiliPlus/utils/danmaku_merge/worker_entry.dart';
 import 'package:PiliPlus/utils/danmaku_merge/worker_models.dart';
 import 'package:flutter/foundation.dart';
 
+/// worker 退役时在飞任务的收尾信号：表示「任务被取消」，不是失败。
+///
+/// 与 `StateError` 区分开，调用方据此静默回退到未合并的原始段，不写入错误
+/// 上报通道。
+class DanmakuMergeCancelled implements Exception {
+  const DanmakuMergeCancelled();
+
+  @override
+  String toString() => 'Danmaku merge cancelled';
+}
+
 class DanmakuMergeWorkerClient {
   DanmakuMergeWorkerClient({
     required this.dictionaryLoader,
@@ -81,11 +92,12 @@ class DanmakuMergeWorkerClient {
         StateError('Danmaku merge worker disposed during startup'),
       );
     }
+    // 在飞任务以「取消」收尾，而不是「失败」：控制器退役是正常生命周期事件
+    // （切 P、离开页面、小窗交接失败），调用方会自行回退到未合并的原始段，
+    // 不该被当成错误上报到 Catcher2。见 PlDanmakuController._mergeSegment。
     for (final completer in _pending.values) {
       if (!completer.isCompleted) {
-        completer.completeError(
-          StateError('Danmaku merge worker disposed before task completion'),
-        );
+        completer.completeError(const DanmakuMergeCancelled());
       }
     }
     _pending.clear();
