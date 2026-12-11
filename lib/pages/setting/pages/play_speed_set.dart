@@ -319,6 +319,17 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
                 ),
               ),
             ],
+            SetSwitchItem(
+              title: '长按上滑锁定倍速',
+              subtitle: '关闭后仍可长按加速，松手恢复原速度',
+              setKey: SettingBoxKey.enableLongPressSpeedLock,
+              defaultVal: true,
+              onChanged: (val) {
+                if (!val) {
+                  PlPlayerController.instance?.releaseSpeedLock();
+                }
+              },
+            ),
             if (!enableAutoLongPressSpeed)
               ListTile(
                 title: const Text('默认长按倍速'),

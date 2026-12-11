@@ -59,6 +59,7 @@ import 'package:PiliPlus/pages/video/reply/view.dart';
 import 'package:PiliPlus/pages/video/view_point/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/keyboard_scrollable.dart';
+import 'package:PiliPlus/pages/video/widgets/pane_resizer.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
@@ -135,6 +136,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 页面根节点 key：归位目标矩形以页面根为参照系量取——路由转场期间页面
   // 整体在移动，相对页面根的矩形 == 页面落定后的全局矩形
   final _pageRootKey = GlobalKey();
+  final _paneResizerKey = GlobalKey<VideoPaneResizerState>();
+
+  bool get _isPageRatioEnabled => _isPageOwner && isShowing && !isFullScreen &&
+      !videoDetailController.plPlayerController.isPipMode;
+
+  bool get _canAdjustPageRatio => _isPageRatioEnabled &&
+      (_paneResizerKey.currentState?.canAdjust ?? false);
+
+  void _showPageRatio() {
+    if (_canAdjustPageRatio) _paneResizerKey.currentState?.showRatioDialog();
+  }
 
   // intro ctr
   late final CommonIntroController introController =
@@ -999,6 +1011,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.imageview = true;
       return;
     }
+    super.didPushNext();
+    _paneResizerKey.currentState?.cancelEditing();
+    isShowing = false;
 
     WidgetsBinding.instance.removeObserver(this);
 
@@ -1153,32 +1168,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.positionInMilliseconds,
     );
 
-    // 如果是从开启新页面方式（Get.toNamed）从小窗手动返回，播放器应已在运行，跳过部分重置逻辑
-    final bool fromPip = Get.arguments?['fromPip'] ?? false;
-    if (fromPip) {
-      isShowing = true;
-      _setPlayCallBack();
-      introController.startTimer();
-
-      // 重新恢复 SponsorBlock
-      if (videoDetailController.plPlayerController.enableSponsorBlock &&
-          videoDetailController.segmentList.isNotEmpty) {
-        videoDetailController.initSkip();
-      }
-
-      // didPushNext 时 videoState 被置为 false，需要在这里恢复
-      // 场景：fromPip 页面（如听视频）返回时，播放器已在运行但 videoState 未恢复
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        videoDetailController.videoState.value = true;
-        videoDetailController.videoState.refresh();
-        setState(() {});
-      });
-
-      super.didPopNext();
-      return;
-    }
-
     _setPlayCallBack();
 
     introController.startTimer();
@@ -1207,6 +1196,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       }
     }
 
+    // 消费听视频页写回的待同步进度（普通子页或应用内小窗返回时为 null，避免误回拨）
+    final Duration? audioSyncPos =
+        videoDetailController.consumePendingAudioSyncPosition();
+
     // 检查并恢复播放器实例
     // 场景：1. 播放器被销毁（小窗关闭） 2. 播放器被抢占（在其它页面播放了新的视频/直播）
     bool needsRecovery = false;
@@ -1228,6 +1221,21 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       // 由于小窗可能刚刚被关闭（OverlayEntry 移除），延迟一帧再展开主页播放器，
       // 确保移除生效后两份播放器副本不会同帧共存
       _logSponsorBlock('Restoring current player (delayed refresh)');
+      if (audioSyncPos != null) {
+        plPlayerController!.position.value = audioSyncPos.inSeconds;
+        videoDetailController.danmakuMaskController.updatePosition(
+          audioSyncPos,
+        );
+        if (plPlayerController!.playerStatus.isCompleted &&
+            plPlayerController!.durationInMilliseconds > 0 &&
+            plPlayerController!.durationInMilliseconds -
+                    audioSyncPos.inMilliseconds >
+                1000) {
+          plPlayerController!.playerStatus = PlayerStatus.paused;
+        }
+        await plPlayerController!.seekTo(audioSyncPos, userInitiated: true);
+        if (!mounted || !isShowing) return;
+      }
       // 统一对账：以离开页面/小窗时记录的期望状态为准，对齐实际播放状态。
       // 期望播放但实际暂停（如 didPushNext 未进小窗时暂停、关小窗时暂停）→ 恢复播放；
       // 期望暂停但实际播放 → 暂停（原上游保底暂停的语义）
@@ -1411,6 +1419,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           (!player.isManualFS || OS.isHarmony) &&
           !player.controlsLock.value &&
           !player.foregroundResyncing &&
+          !player.editingFullscreenLayout &&
           // 竖屏视频自动进全屏后跟随设备方向：转回竖屏时保持竖屏全屏，
           // 不退出（对齐上游安卓效果）；非竖屏视频仍按原逻辑转回竖屏即退出
           !videoDetailController.isVertical.value) {
@@ -1885,15 +1894,45 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (maxWidth >= 560) {
       width = maxWidth - clampDouble(maxWidth - width, 280, 425);
     }
-    final videoWidth = isFullScreen ? maxWidth : width;
-    final double height = width / Style.aspectRatio16x9;
-    final videoHeight = isFullScreen ? maxHeight : height;
-    if (height > maxHeight) {
+    if (width / Style.aspectRatio16x9 > maxHeight) {
       return childSplit(Style.aspectRatio16x9);
     }
-    final introHeight = maxHeight - height - padding.top;
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
+    final showSeason = _shouldShowSeasonPanel;
+    final tabCount = (videoDetailController.isFileSource || showIntro ? 1 : 0) +
+        (videoDetailController.showReply ? 1 : 0) + (showSeason ? 1 : 0);
+    final textScale = max(1.0, MediaQuery.textScalerOf(context).scale(13) / 13);
+    return VideoPaneResizer(
+      key: _isPageOwner ? _paneResizerKey : null,
+      enabled: _isPageRatioEnabled,
+      automaticWidth: width,
+      minRightWidth: max(320, tabCount * 96.0 + 116) * textScale,
+      hasIntro: !videoDetailController.isFileSource,
+      readRatio: () => Pref.videoPaneRatio,
+      saveRatio: Pref.saveVideoPaneRatio,
+      onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
+      builder: (width, size) => _buildLandscapePanes(
+        isFullScreen: isFullScreen,
+        width: width,
+        size: size,
+        showIntro: showIntro,
+        showSeason: showSeason,
+      ),
+    );
+  }
+
+  Widget _buildLandscapePanes({
+    required bool isFullScreen,
+    required double width,
+    required Size size,
+    required bool showIntro,
+    required bool showSeason,
+  }) {
+    final videoWidth = isFullScreen ? size.width : width;
+    final height = width / Style.aspectRatio16x9;
+    final videoHeight = isFullScreen ? size.height : height;
+    final introHeight = max(0.0, size.height - height);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1927,8 +1966,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         Offstage(
           offstage: isFullScreen,
           child: SizedBox(
-            width: maxWidth - width - padding.horizontal,
-            height: maxHeight - padding.top,
+            width: max(0.0, size.width - width),
+            height: size.height,
             child: MiniScaffold(
               key: _ownedKey(videoDetailController.childKey),
               body: Column(
@@ -1965,7 +2004,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                             ),
                           if (videoDetailController.showReply)
                             videoReplyPanel(),
-                          if (_shouldShowSeasonPanel) seasonPanel,
+                          if (showSeason) seasonPanel,
                         ],
                       ),
                       resolveCtr: _landscapeTabScrollCtr,
@@ -2156,6 +2195,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           shadows: shadows,
         ),
         itemBuilder: (BuildContext context) => <PopupMenuEntry>[
+          if (_canAdjustPageRatio)
+            PopupMenuItem(
+              onTap: _showPageRatio,
+              child: const Text('页面比例'),
+            ),
           PopupMenuItem(
             onTap: introController.viewLater,
             child: const Text('稍后再看'),
@@ -2231,6 +2275,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   controller: videoDetailController.plPlayerController,
                   videoDetailCtr: videoDetailController,
                   heroTag: heroTag,
+                  canAdjustPageRatio: () => _canAdjustPageRatio,
+                  onAdjustPageRatio: _showPageRatio,
                 ),
                 danmuWidget: isPipMode && pipNoDanmaku
                     ? null
@@ -3263,7 +3309,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (controller.videoController != null &&
         !controller.playerStatus.isPlaying) {
       // 手动进小窗是明确的播放意图；播完的从头播
-      await controller.play(repeat: controller.playerStatus.isCompleted);
+      await controller.play(
+        repeat: controller.playerStatus.isCompleted,
+        userInitiated: true,
+      );
       if (!mounted) {
         return;
       }
