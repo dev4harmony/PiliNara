@@ -17,7 +17,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 # update when release
-version: 2.2.1+7311
+version: 2.2.1+7371
 
 # 鸿蒙 SDK 使用 CPF-Flutter/flutter_flutter 的 oh-3.47.9-dev 分支，
 # 该分支自报版本为 3.47.7（code_assets 等已被其打过 ohos 补丁），
@@ -398,7 +398,8 @@ dependency_overrides:
     git:
       url: "https://gitcode.com/CPF-Flutter/flutter_inappwebview.git"
       path: "flutter_inappwebview"
-      ref: "b596ae059e388cbc8f710a6c26c5370a0527a03a"
+      ref: "br_v6.1.5_ohos_dev"
+  flutter_inappwebview_windows: ^0.6.0
   flutter_inappwebview_platform_interface:
     git:
       url: "https://gitcode.com/CPF-Flutter/flutter_inappwebview.git"
