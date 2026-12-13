@@ -5,16 +5,17 @@
 
 ---
 
-## 0. TL;DR
+## 0. 核心速览
 
 - **仓库定位**：本仓库 `ohos` 分支 = **PiliNara 产品代码** + **鸿蒙平台适配层**（与 `dev4harmony/PiliPlus` 共享核心鸿蒙底座）。
 - **同步方式**：本仓库与上游 `Starfallan/PiliNara` 同源、存在真实 merge-base，**常规同步一律用 `git merge --no-ff --no-commit <upstream_tag_or_sha>`** 保留双父提交历史，切勿把几十个上游提交逐条 cherry-pick。
+- **同步必查文档**：**每次跟进上游同步时，都必须检查本 `AGENT.md` 与 `README.md` / `README.en.md` 是否需要同步更新**（如同步基线、SDK/依赖变化、新增适配差异或构建说明）。
 - **裁决总则**：同步上游时，产品功能 / UI / 修复以 **THEIRS（上游）** 结构为目标态，再把 **OURS（本仓 `ohos`）** 的鸿蒙平台适配织回；**任何鸿蒙平台层代码不得静默丢失**。
 - **SDK 基线**：已升级至 `CPF-Flutter/flutter_flutter` 的 **`oh-3.47.9-dev`** 分支（`sdk >=3.13.0`、`flutter >=3.47.7`）。**切勿再套用旧 `3.44.9` 时代的降级方案**（如降级 `Future.pause`、重建 `packages/{material_ui,cupertino_ui}` 或退回 `sdk >=3.12.2`）。
 - **依赖策略**：上游的常规依赖约束尽量不动，鸿蒙插件替换统一通过 `dependency_overrides` 表达；`pubspec.lock` **不要随意删除重建**（见 §4.4）。
 - **安全红线**：
   1. **严禁改动 Flutter SDK 与 OpenHarmony SDK 目录**；
-  2. **严禁把本机私有/自动生成文件入库**（`.vscode/settings.json`、`.vscode/env.json`、`ohos/build-profile.json5`、`ohos/entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets`），**禁止使用 `git commit -a`**；
+  2. **严禁把本机私有配置入库**（`.vscode/settings.json`、`.vscode/env.json`、`ohos/build-profile.json5`）；`ohos/entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets` 仅在增删鸿蒙插件时按需更新入库，日常提交**禁止使用 `git commit -a`** 以免误带入；
   3. **上游关于非鸿蒙 CI / 私有 Flutter SDK 补丁脚本的改动不合入**。
 
 ---
@@ -64,7 +65,7 @@
    git checkout -b sync-<version> ohos
    git merge --no-ff --no-commit <target_sha>
    ```
-3. 先处理基础设施 / 依赖 / CI / 脚本冲突，再按模块裁决 `lib/` 冲突，最后收敛未补丁 SDK API 与 `test/`，通过 §7 全部验证后等待确认提交。
+3. 先处理基础设施 / 依赖 / CI / 脚本冲突，再按模块裁决 `lib/` 冲突，最后收敛未补丁 SDK API 与 `test/`，通过 §7 全部验证并**复核 `AGENT.md` 与 `README.md` / `README.en.md` 是否需要同步更新**后，再等待确认提交。
 
 ### 2.2 模式 B：从 `dev4harmony/PiliPlus` cherry-pick 鸿蒙修复
 
@@ -155,7 +156,7 @@
 
 ```text
 ohos/                                          # 整个 DevEco 工程
-  entry/src/main/cpp/                          # libmpv_compat.so（API 20/musl 缺符号兼容）、libavremux.so（无损合成 MP4）
+  entry/src/main/cpp/                          # libmpvcompat.so（API 20/musl 缺符号兼容）、libavremux.so（无损合成 MP4）
   entry/src/main/ets/common/AppRestart*.ets    # 显存看门狗（手机/平板/2in1）
   entry/src/main/ets/plugins/HarmonyChannel.ets
   entry/src/main/ets/window/DeviceForm.ets     # 设备形态与折叠状态判定
@@ -257,7 +258,6 @@ lib/utils/{screenshot,image_memory_cleaner}.dart
 ### 6.9 其它已知待整理项
 
 - `lib/harmony_adapt/harmony_channel.dart` 中的 `static Future csy(value)` 为历史残留死代码（原生 `HarmonyChannel.ets` 无 handler，全仓无调用），后续可择机清理。
-- Linux 端 `lib/pages/webview/view.dart` 当前仍为占位页，Windows/鸿蒙不受影响。
 - `lib/utils/extension/scroll_controller_ext.dart` 回顶阈值以本仓现状为准。
 
 ---
@@ -273,14 +273,14 @@ lib/utils/{screenshot,image_memory_cleaner}.dart
    ```
    脚本会自动把 `pubspec.yaml` 的 build number 更新为当前 `HEAD` 提交数并生成 `.vscode/env.json`（`.vscode/env.json` 不入库）。
 
-### 7.2 必跑 5 步验收（不建议直接依赖旧脚本）
+### 7.2 必跑 6 步验收（不建议直接依赖旧脚本）
 
-> ⚠️ `tool_merge/verify.ps1` 与 `tool_merge/RESOLUTION_POLICY_v*.md` 仍停留在早期 `3.44.9` 基线（硬编码校验已删除的 `packages/material_ui`、`lib/media_kit_adapt` 与 `sdk >=3.12.2`），升级脚本前以下列 5 步为准：
+> ⚠️ `tool_merge/verify.ps1` 与 `tool_merge/RESOLUTION_POLICY_v*.md` 仍停留在早期 `3.44.9` 基线（硬编码校验已删除的 `packages/material_ui`、`lib/media_kit_adapt` 与 `sdk >=3.12.2`），升级脚本前以下列 6 步为准：
 
 ```powershell
 # 1) 确认无未合并文件与冲突标记（均必须为空）
 git diff --name-only --diff-filter=U
-git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- .
+git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- lib/ ohos/ packages/ test/ pubspec.yaml
 
 # 2) 禁用 / 私有补丁 API 全仓清零检查（均必须为 0 命中）
 git grep -n -E 'MediaQuery\.(isPortraitOf|shortestSideOf|isTabletOf)' -- lib/ test/
@@ -297,6 +297,10 @@ dart analyze --no-fatal-warnings
 
 # 5) 鸿蒙完整打包验证（捕获 analyze 查不到的编译期错误，如 TargetPlatform.ohos 穷举与 BuildHooks）
 flutter build hap --dart-define-from-file=.vscode/env.json
+
+# 6) 文档同步复核（每次跟进上游同步必检）
+#    - 检查 AGENT.md：§1.2 同步基线、§4 依赖清单、§6 差异与踩坑、§8 历史里程碑是否需要更新
+#    - 检查 README.md 与 README.en.md：上游基线、构建环境/SDK 说明与功能清单是否需要同步更新
 ```
 
 ### 7.3 PowerShell 5.1 避坑提示
@@ -304,7 +308,7 @@ flutter build hap --dart-define-from-file=.vscode/env.json
 - Windows PowerShell 5.1 **不支持 `&&` / `||`**，改用 `;` 并检查 `$LASTEXITCODE`；
 - `Select-String -Pattern '^<<<<<<<' -SimpleMatch` 永远匹配不到（`-SimpleMatch` 下 `^` 是字面量）；
 - `[regex]::Replace(input, pattern, replacement, 1)` 中第 4 参数是 `RegexOptions`（`1` = `IgnoreCase`）而**不是**替换次数 `count`（替换一次需用 `([regex]$pattern).Replace($text, $repl, 1)`）；
-- 暂存前务必用 `git status -sb` 确认 `.vscode/settings.json`、`ohos/build-profile.json5`、`GeneratedPluginRegistrant.ets`、`.vscode/env.json` **均未被暂存**。
+- 暂存前务必用 `git status -sb` 确认 `.vscode/settings.json`、`ohos/build-profile.json5`、`.vscode/env.json` 均未被暂存，且无增删鸿蒙插件时不要误暂存 `GeneratedPluginRegistrant.ets`。
 
 ---
 
