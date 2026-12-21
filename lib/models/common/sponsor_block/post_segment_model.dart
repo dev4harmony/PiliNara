@@ -11,4 +11,7 @@ class PostSegmentModel {
   Pair<double, double> segment;
   SegmentType category;
   ActionType actionType;
+
+  /// Preserves the last ranged interval before collapsing into `full` or `poi`.
+  (double, double)? savedRange;
 }

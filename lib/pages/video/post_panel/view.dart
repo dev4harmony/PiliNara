@@ -50,6 +50,68 @@ class PostPanel extends CommonSlidePage {
     if (item.category == SegmentType.poi_highlight ||
         item.actionType == ActionType.full) {
       item.segment.second = value;
+      if (item.category == SegmentType.poi_highlight &&
+          item.savedRange != null &&
+          value >= item.savedRange!.$2) {
+        item.savedRange = null;
+      }
+    } else {
+      item.savedRange = null;
+    }
+  }
+
+  static void _syncSegmentForActionChange({
+    required PostSegmentModel item,
+    required ActionType previousAction,
+    required ActionType nextAction,
+    required double Function() currentPos,
+  }) {
+    if (previousAction == nextAction) return;
+
+    final wasRanged =
+        previousAction != ActionType.full && previousAction != ActionType.poi;
+    final isRanged =
+        nextAction != ActionType.full && nextAction != ActionType.poi;
+
+    if (wasRanged && item.segment.second > item.segment.first) {
+      item.savedRange = (item.segment.first, item.segment.second);
+    } else if (previousAction == ActionType.poi &&
+        nextAction == ActionType.full &&
+        item.savedRange == null &&
+        item.segment.first > 0) {
+      item.savedRange = (item.segment.first, item.segment.first);
+    }
+
+    if (nextAction == ActionType.full) {
+      updateSegment(isFirst: true, item: item, value: 0);
+      return;
+    }
+
+    if (nextAction == ActionType.poi) {
+      final point = previousAction == ActionType.full
+          ? (item.savedRange?.$1 ?? currentPos())
+          : item.segment.first;
+      item.segment.first = point;
+      item.segment.second = point;
+      return;
+    }
+
+    if (isRanged) {
+      final saved = item.savedRange;
+      if (previousAction == ActionType.full && saved != null) {
+        item.segment.first = saved.$1;
+        item.segment.second = saved.$2;
+      } else if (previousAction == ActionType.poi &&
+          saved != null &&
+          saved.$2 > item.segment.first) {
+        item.segment.second = saved.$2;
+      }
+      if (item.segment.first == item.segment.second) {
+        final pos = currentPos();
+        if (pos > item.segment.first) {
+          item.segment.second = pos;
+        }
+      }
     }
   }
 
@@ -412,9 +474,13 @@ class _PostPanelState extends State<PostPanel>
                       value: () => item.category,
                       onSelected: (e) {
                         bool flag = false;
+                        final previousAction = item.actionType;
                         if (item.category == SegmentType.exclusive_access ||
                             item.category == SegmentType.aigc ||
-                            item.category == SegmentType.poi_highlight) {
+                            item.category == SegmentType.poi_highlight ||
+                            e == SegmentType.exclusive_access ||
+                            e == SegmentType.aigc ||
+                            e == SegmentType.poi_highlight) {
                           flag = true;
                         }
                         item.category = e;
@@ -423,24 +489,12 @@ class _PostPanelState extends State<PostPanel>
                           item.actionType = constraintList.first;
                           flag = true;
                         }
-                        switch (e) {
-                          case SegmentType.poi_highlight:
-                            PostPanel.updateSegment(
-                              isFirst: false,
-                              item: item,
-                              value: item.segment.first,
-                            );
-                            break;
-                          case SegmentType.exclusive_access:
-                          case SegmentType.aigc:
-                            PostPanel.updateSegment(
-                              isFirst: true,
-                              item: item,
-                              value: 0,
-                            );
-                            break;
-                          default:
-                        }
+                        PostPanel._syncSegmentForActionChange(
+                          item: item,
+                          previousAction: previousAction,
+                          nextAction: item.actionType,
+                          currentPos: currentPos,
+                        );
                         if (flag) {
                           (context as Element).markNeedsBuild();
                         }
@@ -458,19 +512,19 @@ class _PostPanelState extends State<PostPanel>
                       title: '行为类别',
                       value: () => item.actionType,
                       onSelected: (e) {
-                        bool flag = false;
-                        if (item.actionType == ActionType.full) {
-                          flag = true;
-                        }
+                        final previousAction = item.actionType;
+                        final flag =
+                            previousAction == ActionType.full ||
+                            e == ActionType.full ||
+                            previousAction == ActionType.poi ||
+                            e == ActionType.poi;
                         item.actionType = e;
-                        if (e == ActionType.full) {
-                          flag = true;
-                          PostPanel.updateSegment(
-                            isFirst: true,
-                            item: item,
-                            value: 0,
-                          );
-                        }
+                        PostPanel._syncSegmentForActionChange(
+                          item: item,
+                          previousAction: previousAction,
+                          nextAction: e,
+                          currentPos: currentPos,
+                        );
                         if (flag) {
                           (context as Element).markNeedsBuild();
                         }
