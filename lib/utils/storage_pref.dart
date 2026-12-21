@@ -355,7 +355,14 @@ abstract final class Pref {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
     if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
+          .map(
+            (i) => Pair(
+              first: i,
+              second: i == SegmentType.aigc
+                  ? SkipType.showOnly
+                  : SkipType.skipOnce,
+            ),
+          )
           .toList();
     }
     return SegmentType.values
@@ -364,7 +371,7 @@ abstract final class Pref {
             first: item,
             second: item.index < list.length
                 ? .values[list[item.index]]
-                : .skipOnce,
+                : (item == SegmentType.aigc ? .showOnly : .skipOnce),
           ),
         )
         .toList();
@@ -372,11 +379,14 @@ abstract final class Pref {
 
   static List<Color> get blockColor {
     final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
+    if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
     return SegmentType.values.map(
       (item) {
+        if (item.index >= list.length) {
+          return item.color;
+        }
         final String e = list[item.index];
         final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
         return color != null ? Color(color) : item.color;
@@ -645,10 +655,27 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static const Set<String> _legacyBlockServers = {
+    'https://www.bsbsb.top',
+    'https://bsbsb.top',
+    'https://www.bsbsb.xyz',
+    'https://bsbsb.xyz',
+    'https://www.bsbsb.cc',
+    'https://bsbsb.cc',
+    'http://103.236.70.57:9876',
+  };
+
+  static String get blockServer {
+    final stored = _setting.get(SettingBoxKey.blockServer) as String?;
+    final normalized = stored?.trim().replaceFirst(RegExp(r'/+$'), '') ?? '';
+    if (normalized.isEmpty || _legacyBlockServers.contains(normalized)) {
+      if (stored != null && stored != HttpString.sponsorBlockBaseUrl) {
+        _setting.put(SettingBoxKey.blockServer, HttpString.sponsorBlockBaseUrl);
+      }
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    return normalized;
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

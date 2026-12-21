@@ -31,7 +31,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -343,6 +343,54 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     },
   );
 
+  void _applyBlockServer(BuildContext tileContext, String server) {
+    final normalized = server.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (normalized.isEmpty) return;
+    _blockServer = normalized;
+    setting.put(SettingBoxKey.blockServer, _blockServer);
+    AccountManager.blockServer = _blockServer;
+    _serverStatus.value = null;
+    _userInfo.value = LoadingState.loading();
+    _checkServerStatus();
+    _getUserInfo();
+    (tileContext as Element).markNeedsBuild();
+  }
+
+  Future<void> _showNodePicker(BuildContext tileContext) async {
+    SmartDialog.showLoading(msg: '正在获取节点列表...');
+    final nodes = await SponsorBlock.getServerNodes();
+    SmartDialog.dismiss();
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: const Text('选择空降助手节点', style: TextStyle(fontSize: 16)),
+        clipBehavior: Clip.hardEdge,
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        children: nodes
+            .map(
+              (node) => ListTile(
+                dense: true,
+                selected: node.url == _blockServer,
+                title: Text(node.name, style: const TextStyle(fontSize: 14)),
+                subtitle: Text(
+                  node.displaySubtitle,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: node.url == _blockServer
+                    ? const Icon(Icons.check, size: 18)
+                    : null,
+                onTap: () {
+                  Get.back();
+                  _applyBlockServer(tileContext, node.url);
+                },
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
   Widget _blockServerItem(
     ThemeData theme,
     TextStyle titleStyle,
@@ -366,10 +414,14 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    (context as Element).markNeedsBuild();
+                    _showNodePicker(context);
+                  },
+                  child: const Text('选择节点'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    Get.back();
+                    _applyBlockServer(context, HttpString.sponsorBlockBaseUrl);
                   },
                   child: const Text('重置'),
                 ),
@@ -385,12 +437,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
+                    _applyBlockServer(context, _textController.text);
                   },
                   child: const Text('确定'),
                 ),

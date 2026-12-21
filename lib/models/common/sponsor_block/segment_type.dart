@@ -112,9 +112,16 @@ enum SegmentType {
     Color(0xFFe53935),
     [ActionType.mute],
   ),
+  aigc(
+    'AIGC',
+    'AIGC',
+    '仅用于对整个视频进行标记。适用于配音、文案或画面由 AI 生成的视频，不用于标记视频中的片段。',
+    Color(0xFF7c4dff),
+    [ActionType.full],
+  ),
   ;
 
-  /// from https://github.com/hanydd/BilibiliSponsorBlock/blob/master/public/_locales/zh_CN/messages.json
+  /// from https://github.com/BilibiliSponsorBlock/plugin/blob/master/public/_locales/zh_CN/messages.json
   final String title;
   final String shortTitle;
   final String description;
@@ -128,6 +135,48 @@ enum SegmentType {
     this.color,
     this.toActionType,
   );
+
+  static const Map<String, String> _aigcSubTitles = {
+    'voiceover': '配音',
+    'script': '文案',
+    'video': '视频',
+    'overall': '整体',
+  };
+
+  /// Maps BiliFlashDrop category IDs (including grouped sub-categories such as
+  /// `aigc_voiceover`) to the corresponding [SegmentType].
+  static SegmentType? tryFromCategory(String category) {
+    final normalized = category.startsWith('aicg')
+        ? category.replaceFirst('aicg', 'aigc')
+        : category;
+    if (normalized == 'aigc' || normalized.startsWith('aigc_')) {
+      return SegmentType.aigc;
+    }
+    for (final value in SegmentType.values) {
+      if (value.name == normalized) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  static String displayTitle(String category) {
+    final normalized = category.startsWith('aicg')
+        ? category.replaceFirst('aicg', 'aigc')
+        : category;
+    if (normalized.startsWith('aigc_')) {
+      final sub = normalized.substring('aigc_'.length);
+      final subTitle = _aigcSubTitles[sub];
+      if (subTitle != null) {
+        return 'AIGC（$subTitle）';
+      }
+      return 'AIGC';
+    }
+    return tryFromCategory(normalized)?.title ?? category;
+  }
+
+  static String normalizeForSubmit(SegmentType type) =>
+      type == SegmentType.aigc ? 'aigc_overall' : type.name;
 }
 
 // List<SegmentType> _actionType2SegmentType(ActionType actionType) {

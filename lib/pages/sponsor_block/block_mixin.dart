@@ -156,10 +156,15 @@ mixin BlockMixin on GetxController {
         _segmentList.addAll(
           list
               .where(
-                (item) =>
-                    (!effectiveUseBlockConfig ||
-                        blockConfig.enableList.contains(item.category)) &&
-                    item.segment[1] >= item.segment[0],
+                (item) {
+                  final segmentType = SegmentType.tryFromCategory(
+                    item.category,
+                  );
+                  if (segmentType == null) return false;
+                  return (!effectiveUseBlockConfig ||
+                          blockConfig.enableList.contains(segmentType.name)) &&
+                      item.segment[1] >= item.segment[0];
+                },
               )
               .map(
                 (item) {
@@ -169,7 +174,7 @@ mixin BlockMixin on GetxController {
                   );
                   if (segmentModel.segment == const (0, 0)) {
                     videoLabel?.value +=
-                        '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.segmentType.title}';
+                        '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.displayTitle}';
                   }
 
                   return segmentModel;
@@ -402,7 +407,7 @@ mixin BlockMixin on GetxController {
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                       TextSpan(
-                        text: ' ${item.segmentType.title}',
+                        text: ' ${item.displayTitle}',
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                     ],
