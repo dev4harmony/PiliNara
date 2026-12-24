@@ -41,6 +41,7 @@ class NativeTopSpacer extends StatelessWidget {
   /// 仅鸿蒙的 _initHdsBar 会置位 nativeTopBarActive，无需再判平台；
   /// 横屏/侧栏布局下 ArkTS 顶栏已被隐藏，此处同样返回 false。
   static bool get _active =>
+      Get.isRegistered<MainController>() &&
       Get.find<MainController>().nativeTopBarActive.value;
 
   static HomeController? get _homeController {
@@ -89,6 +90,9 @@ class NativeTopSpacer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Get.isRegistered<MainController>()) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
     // 各 Tab 页处于 keepAlive 状态，不随 HomePage 重建，需用 Obx
     // 确保 useNativeTopBar 异步就绪/顶栏收起状态变化后高度自动更新。
     return SliverToBoxAdapter(
@@ -125,6 +129,13 @@ class NativeTopRefreshIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Get.isRegistered<MainController>()) {
+      return refreshIndicator(
+        key: refreshKey,
+        onRefresh: onRefresh,
+        child: child,
+      );
+    }
     return Obx(
       () => refreshIndicator(
         key: refreshKey,

@@ -53,10 +53,10 @@ class PgcIntroController extends CommonIntroController {
   late PgcInfoModel pgcItem;
   late PgcEpisodeType episodeType;
 
-  ScrollController? seasonController;
+  @override
+  bool get hasEpisodes => episodes.length > 1;
 
-  // 是否正在进入应用内小窗
-  bool isEnteringPip = false;
+  ScrollController? seasonController;
 
   @override
   (Object, int) get getFavRidType => (epId, 24);
@@ -113,15 +113,18 @@ class PgcIntroController extends CommonIntroController {
   }
 
   @override
+  void disposeIntroResources() {
+    seasonController?.dispose();
+    seasonController = null;
+  }
+
+  @override
   void onClose() {
     if (kDebugMode) {
       logger.i(
         '[PgcIntroController] onClose() called, isEnteringPip: $isEnteringPip',
       );
     }
-    if (isEnteringPip) return;
-    seasonController?.dispose();
-    seasonController = null;
     super.onClose();
   }
 
