@@ -15,23 +15,30 @@
   </p>
 
   <p>由 <a href="https://github.com/orgs/dev4harmony/teams/flutter-dev">dev4harmony/flutter-dev</a> 维护 · QQ 交流群：<strong>1106472996</strong></p>
+  <p>
+    <a href="#下载与安装">下载与安装</a> ·
+    <a href="#特性概览">特性概览</a> ·
+    <a href="#本地编译与参与开发">本地编译与贡献</a>
+  </p>
 </div>
+
+> [!CAUTION]
+> **提 Issue / PR 前请先阅读：**
+> 本仓库只负责将 **[Starfallan/PiliNara](https://github.com/Starfallan/PiliNara)** 适配到 **HarmonyOS / OpenHarmony** 并定期同步上游更新，**不处理非鸿蒙平台问题，也不直接新增或修改通用产品功能**。
+>
+> - 仅能在鸿蒙版复现，在安卓等其他平台无法复现的 Bug，或**依赖鸿蒙系统 / 设备独有能力**的功能建议 → 留在本仓库反馈
+> - 通用产品功能建议、UI/交互改动、上游共有 Bug、Android / iOS / 桌面端问题 → 请前往产品上游 **[Starfallan/PiliNara Issues](https://github.com/Starfallan/PiliNara/issues)**
+> - 与鸿蒙平台无关的功能新增或通用 Bug 修复 PR → 请直接提交至上游仓库，避免造成长期合并冲突。
 
 ## 项目定位与上游关系
 
 本仓库（`dev4harmony/PiliNara`）将 [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) 的产品代码与 [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) 的鸿蒙平台适配层结合，提供适用于 HarmonyOS / OpenHarmony 的 PiliNara 客户端。
 
-| 项目 | 角色 / 关系 |
-| --- | --- |
-| [dev4harmony/PiliNara](https://github.com/dev4harmony/PiliNara)（本仓库 `ohos` 分支） | **PiliNara 鸿蒙移植版**；包名 `com.dev4harmony.pilinara`，可与 PiliPlus 鸿蒙版共存 |
-| [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) | **产品上游**：提供应用功能、界面设计与 PiliNara 独有增强特性 |
-| [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus)（`ohos` 分支） | **鸿蒙适配来源**：提供 HarmonyOS 平台桥接与原生能力适配参考 |
-
-> [!IMPORTANT]
-> 本分支只专注于**将 PiliNara 适配到 HarmonyOS** 并定期同步上游更新：
->
-> - 产品功能、交互行为与界面设计均以 [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) 为准，鸿蒙侧一般不新增非平台相关的产品功能。
-> - 如需 **Android / iOS / Windows / Linux / macOS** 版本，请前往上游仓库 [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara)。
+| 项目 | 角色 / 关系 | 应该在这里提什么 |
+| --- | --- | --- |
+| [dev4harmony/PiliNara](https://github.com/dev4harmony/PiliNara)（本仓库 `ohos` 分支） | **PiliNara 鸿蒙移植版**；包名 `com.dev4harmony.pilinara`，可与 PiliPlus 鸿蒙版共存 | 仅限**鸿蒙特有 Bug**、**鸿蒙独有系统能力建议**、**鸿蒙适配 PR** |
+| [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) | **产品上游**：提供应用功能、界面设计与 PiliNara 独有增强特性 | 通用产品功能建议、UI/交互调整、上游共有 Bug、Android/iOS/桌面端版本与通用 PR |
+| [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus)（`ohos` 分支） | **鸿蒙适配来源**：提供 HarmonyOS 平台桥接与原生能力适配参考 | PiliPlus 鸿蒙版自身问题（两款应用包名独立，可共存） |
 
 ## 特性概览
 
@@ -43,7 +50,8 @@
 - **硬件合成优化**：配套 Flutter 引擎渲染补丁，使视频与网页平台视图尽可能走 RenderService 硬件合成（原理见 [tool/patches/README.md](tool/patches/README.md)）。
 - **配置互通**：支持导入 PiliPlus 的设置与数据，并支持导出设置与数据回 PiliPlus。
 
-### 继承自 PiliNara 上游的核心增强
+<details>
+<summary><strong>继承自 PiliNara 上游的核心增强（点击展开）</strong></summary>
 
 - **界面与布局**：大量界面采用 Material 3 Expressive（MD3E）风格，支持自定义「我的」页面卡片、自动侧边栏切换、全屏播放器布局编辑与宽屏双栏比例调节。
 - **播放与小窗**：支持应用内画中画小窗（拖动、捏合/滚轮缩放、直播小窗控制栏、SponsorBlock 跳过）、倍速上滑锁定、半屏/全屏独立默认画质、自定义 CDN 节点与测速、实时音量增强。
@@ -52,6 +60,8 @@
 - **字体与直播**：统一字体池（应用字体与弹幕字体共用、按哈希去重、支持 `.ttc`）、直播间粉丝勋章管理与 DLNA 投屏。
 
 完整的产品功能列表与版本变更记录，请查阅上游 [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara)。
+
+</details>
 
 ## 界面预览
 
@@ -70,16 +80,6 @@
 - **系统要求**：最低兼容 HarmonyOS **6.0.2（API 22）** 及以上版本。
 - **安装说明**：GitHub Releases 提供的为未签名安装包（`PiliNara_ohos_<tag>_unsigned.hap`），需自行签名后安装，或通过 DevEco Studio 在本地编译安装。
 - **社区交流**：QQ 群 **1106472996**。
-
-## 提 Issue 注意事项
-
-在提交 Issue 前，请先按问题归属分流：
-
-- **鸿蒙版特有问题**（仅在 HarmonyOS 版本复现，上游 Android 等版本无此问题）：
-  1. 先搜索 [dev4harmony/PiliNara 历史 Issue](https://github.com/dev4harmony/PiliNara/issues?q=is%3Aissue)，确认没有重复反馈。
-  2. 确认已更新至最新版本，并排除网络、账号或个人设置问题。
-  3. 通过本仓库的 Bug 反馈模板提交，尽量附上版本号、系统版本、设备型号及错误日志。
-- **与鸿蒙平台无关的问题或新功能建议**：请前往产品上游 [Starfallan/PiliNara Issues](https://github.com/Starfallan/PiliNara/issues) 反馈。
 
 ## 本地编译与参与开发
 
@@ -125,7 +125,10 @@ powershell -ExecutionPolicy Bypass -File tool\apply_patches.ps1
 
 ### 贡献说明
 
-欢迎提交 PR 参与鸿蒙适配与问题修复！关于本仓库的鸿蒙适配层边界、上游同步策略、依赖覆盖说明与未适配 TODO 清单，请先阅读 [AGENT.md](AGENT.md)。
+欢迎提交 PR 参与**鸿蒙平台适配、鸿蒙专属 Bug 修复与鸿蒙独有系统能力增强**！提交前请注意：
+
+- **先确认 PR 归属**：与鸿蒙平台无关的通用功能新增、UI 改版或上游共有 Bug 修复，请直接提交至上游 [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara)，上游合入后本仓会定期同步，避免本仓与上游产生长期分叉与合并冲突。
+- **遵守本仓工程规范**：关于鸿蒙适配层目录边界、上游同步策略、依赖覆盖规则、禁用 API 与验证步骤，请先阅读 [AGENT.md](AGENT.md)，并在提交时完整填写 PR 模板中的自查清单。
 
 ## 免责声明与许可证
 

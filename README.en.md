@@ -15,23 +15,30 @@
   </p>
 
   <p>Maintained by <a href="https://github.com/orgs/dev4harmony/teams/flutter-dev">dev4harmony/flutter-dev</a> · QQ Group: <strong>1106472996</strong></p>
+  <p>
+    <a href="#download--installation">Download &amp; Install</a> ·
+    <a href="#highlights">Highlights</a> ·
+    <a href="#build--development">Build &amp; Contributing</a>
+  </p>
 </div>
+
+> [!CAUTION]
+> **Read before opening an Issue or Pull Request:**
+> This repository focuses exclusively on **porting [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) to HarmonyOS / OpenHarmony** and syncing regularly with upstream. **It does not handle non-HarmonyOS platforms or add/alter platform-independent product features.**
+>
+> - Bugs reproducible only on HarmonyOS (not on Android or other platforms), or feature requests that rely on **HarmonyOS system / device-exclusive capabilities** → open an issue here
+> - General feature requests, UI/UX changes, cross-platform bugs, or Android / iOS / desktop issues → report upstream at **[Starfallan/PiliNara Issues](https://github.com/Starfallan/PiliNara/issues)**
+> - PRs for platform-independent features or upstream bugs → submit upstream first to avoid ongoing merge conflicts.
 
 ## Overview & Upstream Relationship
 
 This repository (`dev4harmony/PiliNara`) combines the product codebase of [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) with the HarmonyOS platform adaptation layer from [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) to bring PiliNara to HarmonyOS / OpenHarmony devices.
 
-| Repository | Role / Relationship |
-| --- | --- |
-| [dev4harmony/PiliNara](https://github.com/dev4harmony/PiliNara) (this repo, `ohos` branch) | **HarmonyOS port of PiliNara**; bundle name `com.dev4harmony.pilinara`, can coexist with PiliPlus HarmonyOS |
-| [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) | **Product upstream**: provides all features, UI, and PiliNara-specific enhancements |
-| [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) (`ohos` branch) | **HarmonyOS adaptation source**: provides the HarmonyOS platform bridge and native integration reference |
-
-> [!IMPORTANT]
-> This branch focuses exclusively on **porting PiliNara to HarmonyOS** and syncing regularly with upstream:
->
-> - All product features, UI, and non-platform behaviors follow [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara). This branch generally does not add platform-independent features or alter upstream behavior.
-> - For **Android / iOS / Windows / Linux / macOS** builds, please visit [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara).
+| Repository | Role / Relationship | What Belongs Here |
+| --- | --- | --- |
+| [dev4harmony/PiliNara](https://github.com/dev4harmony/PiliNara) (this repo, `ohos` branch) | **HarmonyOS port of PiliNara**; bundle name `com.dev4harmony.pilinara`, can coexist with PiliPlus HarmonyOS | **HarmonyOS-specific bugs**, **HarmonyOS-exclusive capability requests**, and **HarmonyOS adaptation PRs** only |
+| [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) | **Product upstream**: provides all features, UI, and PiliNara-specific enhancements | General feature requests, UI/UX changes, cross-platform bugs, Android/iOS/desktop builds, and general PRs |
+| [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) (`ohos` branch) | **HarmonyOS adaptation source**: provides the HarmonyOS platform bridge and native integration reference | Issues specific to PiliPlus HarmonyOS (independent bundle name, can coexist) |
 
 ## Highlights
 
@@ -43,7 +50,8 @@ This repository (`dev4harmony/PiliNara`) combines the product codebase of [Starf
 - **Hardware composition optimization**: Includes Flutter engine rendering patches so video and WebView platform views can enter RenderService hardware composition whenever possible (see [tool/patches/README.md](tool/patches/README.md)).
 - **Settings compatibility**: Supports importing settings and data from PiliPlus and exporting them back to PiliPlus.
 
-### Inherited Upstream PiliNara Enhancements
+<details>
+<summary><strong>Inherited Upstream PiliNara Enhancements (click to expand)</strong></summary>
 
 - **UI & layout**: Material 3 Expressive (MD3E) styling across screens, customizable "Mine" page cards, automatic sidebar switching, fullscreen player layout editor, and adjustable widescreen split ratio.
 - **Playback & mini-player**: In-app PiP mini-player (drag, pinch/wheel zoom, live stream controls, SponsorBlock auto-skip), swipe-up speed lock, separate default quality for portrait/fullscreen, custom CDN node selection with latency testing, and real-time volume boost.
@@ -52,6 +60,8 @@ This repository (`dev4harmony/PiliNara`) combines the product codebase of [Starf
 - **Fonts & live rooms**: Unified deduplicated font pool (shared by app UI and danmaku, with `.ttc` support), live room fan-medal management, and DLNA casting.
 
 For the full feature list and detailed release history, see upstream [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara).
+
+</details>
 
 ## Screenshots
 
@@ -70,16 +80,6 @@ For the full feature list and detailed release history, see upstream [Starfallan
 - **System requirements**: HarmonyOS **6.0.2 (API 22)** or later.
 - **Installation note**: GitHub Releases distribute unsigned packages (`PiliNara_ohos_<tag>_unsigned.hap`). Sign the package yourself before installing, or build and install locally via DevEco Studio.
 - **Community**: QQ Group **1106472996**.
-
-## Issue Reporting
-
-Please route issues to the right repository before opening a new one:
-
-- **HarmonyOS-specific issues** (reproducible only on the HarmonyOS build, not on upstream Android/desktop builds):
-  1. Search [existing dev4harmony/PiliNara issues](https://github.com/dev4harmony/PiliNara/issues?q=is%3Aissue) first to avoid duplicates.
-  2. Verify you are on the latest release and rule out network, account, or local configuration issues.
-  3. Submit using the bug report template and include your app version, HarmonyOS version, device model, and error logs when possible.
-- **Platform-independent bugs or feature requests**: Please report them upstream at [Starfallan/PiliNara Issues](https://github.com/Starfallan/PiliNara/issues).
 
 ## Build & Development
 
@@ -125,7 +125,10 @@ See [tool/patches/README.md](tool/patches/README.md) for technical details. The 
 
 ### Contributing
 
-Pull requests improving HarmonyOS adaptation and fixes are very welcome! Before contributing, please read [AGENT.md](AGENT.md) for the HarmonyOS adaptation layer boundaries, upstream sync workflow, dependency override rules, and current TODO list.
+Pull requests for **HarmonyOS platform adaptation, HarmonyOS-only bug fixes, and HarmonyOS-exclusive native capabilities** are very welcome! Before opening a PR:
+
+- **Check repository scope first**: Platform-independent features, general UI changes, and cross-platform bug fixes should be submitted upstream to [Starfallan/PiliNara](https://github.com/Starfallan/PiliNara) first. Keeping shared business logic aligned avoids recurring merge conflicts during upstream syncs.
+- **Follow repository guidelines**: Read [AGENT.md](AGENT.md) for the HarmonyOS adaptation layer boundaries, upstream sync workflow, dependency override rules, and required checks, and complete the PR template checklist.
 
 ## Disclaimer & License
 
