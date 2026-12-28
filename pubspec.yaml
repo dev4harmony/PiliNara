@@ -17,7 +17,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 # update when release
-version: 2.2.1+7371
+version: 2.2.2+7379
 
 # 鸿蒙 SDK 使用 CPF-Flutter/flutter_flutter 的 oh-3.47.9-dev 分支，
 # 该分支自报版本为 3.47.7（code_assets 等已被其打过 ohos 补丁），
@@ -573,6 +573,7 @@ flutter:
     - assets/danmaku_merge/pinyin_dict.txt
     - assets/danmaku_merge/NOTICE.pakku
     - assets/cdn_nodes.json
+    - assets/sponsor_block_servers.json
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
 

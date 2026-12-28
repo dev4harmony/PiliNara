@@ -66,6 +66,18 @@ typedef _StatusConfig = (
   double speed,
 );
 
+const _skipToPrevious = MediaControl(
+  androidIcon: 'drawable/ic_player_skip_previous',
+  label: 'Previous',
+  action: .skipToPrevious,
+);
+
+const _skipToNext = MediaControl(
+  androidIcon: 'drawable/ic_player_skip_next',
+  label: 'Next',
+  action: .skipToNext,
+);
+
 class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   VideoPlayerServiceHandler({bool? enableBackgroundPlay})
     : enableBackgroundPlay = enableBackgroundPlay ?? Pref.enableBackgroundPlay {
@@ -113,6 +125,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   Future<void>? Function(Duration position)? onSeek;
   Future<bool>? Function()? onSkipToNext;
   Future<bool>? Function()? onSkipToPrevious;
+  bool Function()? hasEpisodes;
   String? currentHeroTag;
 
   void _clearCallbacks() {
@@ -122,6 +135,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     onSeek = null;
     onSkipToNext = null;
     onSkipToPrevious = null;
+    hasEpisodes = null;
   }
 
   void _emitIdleState() {
@@ -290,28 +304,24 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     if (!mediaItem.isClosed) mediaItem.add(newMediaItem);
   }
 
-  bool _hasEpisodes() {
+  bool _hasEpisodesByHeroTag() {
     if (currentHeroTag == null) return false;
     // 优先匹配 AudioController（听视频模式）
     try {
       final ctr = Get.find<AudioController>(tag: currentHeroTag!);
-      return ctr.playlist != null && ctr.playlist!.isNotEmpty;
+      return ctr.playlist != null && ctr.playlist!.length > 1;
     } catch (_) {}
     try {
       final ctr = Get.find<UgcIntroController>(tag: currentHeroTag!);
-      final videoDetail = ctr.videoDetail.value;
-      final isSeason = videoDetail.ugcSeason != null;
-      final isPart = videoDetail.pages != null && videoDetail.pages!.length > 1;
-      final isPlayAll = ctr.videoDetailCtr.isPlayAll;
-      return isSeason || isPart || isPlayAll;
+      return ctr.hasEpisodes;
     } catch (_) {}
     try {
-      Get.find<PgcIntroController>(tag: currentHeroTag!);
-      return true;
+      final ctr = Get.find<PgcIntroController>(tag: currentHeroTag!);
+      return ctr.hasEpisodes;
     } catch (_) {}
     try {
       final ctr = Get.find<LocalIntroController>(tag: currentHeroTag!);
-      return ctr.list.length > 1;
+      return ctr.hasEpisodes;
     } catch (_) {}
     return false;
   }
@@ -365,6 +375,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
+  bool get _hasEpisodes {
+    return hasEpisodes?.call() ??
+        _findIntroController()?.hasEpisodes ??
+        _hasEpisodesByHeroTag();
+  }
+
   void _updateState(
     AudioProcessingState state,
     bool playing,
@@ -372,15 +388,15 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     required Duration position,
     required double speed,
   }) {
-    final hasEpisodes = _hasEpisodes();
+    final hasEpisodes = !isLive && _hasEpisodes;
 
     final controls = <MediaControl>[
       if (isLive) _refresh,
-      if (!isLive && hasEpisodes) MediaControl.skipToPrevious,
+      if (hasEpisodes) _skipToPrevious,
       if (!isLive) _rewind,
       if (playing) _pause else _play,
       if (!isLive) _fastForward,
-      if (!isLive && hasEpisodes) MediaControl.skipToNext,
+      if (hasEpisodes) _skipToNext,
       if (isLive) _dm,
     ];
 

@@ -48,6 +48,7 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/sponsor_block_server_store.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -94,6 +95,16 @@ abstract final class Pref {
   static Future<void> saveVideoPaneRatio(double? ratio) => ratio == null
       ? _setting.delete(SettingBoxKey.videoPaneRatio)
       : _setting.put(SettingBoxKey.videoPaneRatio, ratio);
+
+  static bool get videoPaneShowDragHandle =>
+      _setting.get(
+        SettingBoxKey.videoPaneShowDragHandle,
+        defaultValue: false,
+      ) ==
+      true;
+
+  static Future<void> saveVideoPaneShowDragHandle(bool value) =>
+      _setting.put(SettingBoxKey.videoPaneShowDragHandle, value);
 
   static Set<int> get blackMids {
     final data = _localCache.get(
@@ -355,31 +366,37 @@ abstract final class Pref {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
     if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
+          .map((i) => Pair(first: i, second: i.defaultSkipType))
           .toList();
     }
     return SegmentType.values
         .map(
-          (item) => Pair<SegmentType, SkipType>(
-            first: item,
-            second: item.index < list.length
-                ? .values[list[item.index]]
-                : .skipOnce,
-          ),
+          (item) {
+            final raw = item.index < list.length
+                ? SkipType.values[list[item.index]]
+                : item.defaultSkipType;
+            return Pair<SegmentType, SkipType>(
+              first: item,
+              second: item.normalizeSkipType(raw),
+            );
+          },
         )
         .toList();
   }
 
   static List<Color> get blockColor {
     final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
+    if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
     return SegmentType.values.map(
       (item) {
-        final String e = list[item.index];
-        final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
-        return color != null ? Color(color) : item.color;
+        if (item.index < list.length) {
+          final String e = list[item.index];
+          final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
+          if (color != null) return Color(color);
+        }
+        return item.color;
       },
     ).toList();
   }
@@ -645,10 +662,23 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    final raw = _setting.get(SettingBoxKey.blockServer);
+    if (raw is! String || raw.trim().isEmpty) {
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    final normalized = SponsorBlockServerStore.normalizeUrl(raw);
+    if (normalized == null ||
+        SponsorBlockServerStore.isLegacyDefaultServer(normalized)) {
+      // 原 bsbsb.top 已停服，清理旧默认值使其跟随当前默认主站
+      _setting.delete(SettingBoxKey.blockServer);
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    if (normalized != raw) {
+      _setting.put(SettingBoxKey.blockServer, normalized);
+    }
+    return normalized;
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
@@ -1755,6 +1785,11 @@ abstract final class Pref {
 
   static bool get enableTapDm =>
       _setting.get(SettingBoxKey.enableTapDm, defaultValue: true);
+
+  static bool get enableTwoFingerDoubleTapDm => _setting.get(
+    SettingBoxKey.enableTwoFingerDoubleTapDm,
+    defaultValue: true,
+  );
 
   static bool get showTrayIcon =>
       _setting.get(SettingBoxKey.showTrayIcon, defaultValue: true);

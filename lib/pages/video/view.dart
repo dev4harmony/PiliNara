@@ -116,6 +116,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 标志位：是否正在进入 PiP 模式（用于防止 dispose/didPushNext 时清理播放器状态）
   bool _isEnteringPipMode = false;
 
+  // 标志位：本页持有的 +1 播放器引用计数是否已正式转交给应用内小窗。
+  // 不能用共享 controller 是否属于小窗（isCurrentOwner）代替本页引用归属，
+  // 否则展开动画中途快速返回（_pipRestoreInFlight）会误判保活导致计数泄漏。
+  bool _transferredPlayerRefToPip = false;
+
   // 标志位：_onPopInvokedWithResult 触发了 didPop=true 但 PiP 被其他视频/直播抢占，
   // 需要在 didPopNext 关闭其他 PiP 后重试启动
   bool _pipRetryPending = false;
@@ -253,6 +258,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   /// seasonIndex 与 sections 不同源（前者由 SeasonPanel 查找当前集时写入），
   void _resetEnteringPipFlags() {
     _isEnteringPipMode = false;
+    _transferredPlayerRefToPip = false;
     videoDetailController.isEnteringPip = false;
     if (videoDetailController.showReply) {
       _videoReplyController.isEnteringPip = false;
@@ -264,6 +270,23 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     } else {
       pgcIntroController.isEnteringPip = false;
     }
+  }
+
+  /// 将从小窗复用的 controller 重新绑定到当前路由：
+  /// 若为 Pop 收起后 300ms 退场动画尚未结束即闪电展开，旧注册项仍留在 GetX 中，
+  /// 通过 markAsDirty + expectStaleRouteDelete 让新路由接管注册项并吸收旧路由的
+  /// 延迟 delete，避免误销毁活跃页面资源。
+  void _rebindRestoredController<T extends GetxController>(
+    T controller, {
+    required bool restoredFromPop,
+    required VoidCallback expectStaleDelete,
+  }) {
+    if (restoredFromPop && Get.isRegistered<T>(tag: heroTag)) {
+      expectStaleDelete();
+      GetInstance().markAsDirty<T>(tag: heroTag);
+    }
+    controller.$reopenLifeCycle();
+    Get.put<T>(controller, tag: heroTag);
   }
 
   final videoReplyPanelKey = GlobalKey();
@@ -337,7 +360,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         setState(() => _pipRestoreInFlight = false);
         // 恢复后控制栏保持收起（一点即出），底部进度/高能条立即可见；
         // 置 true 会让高能条被 offstage 到自动隐藏计时结束
-        plPlayerController?.controls = false;
+        if (isShowing) {
+          plPlayerController?.controls = false;
+        }
         _resetEnteringPipFlags();
       },
     );
@@ -364,6 +389,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ? PipOverlayService.getSavedController<VideoDetailController>()
         : null;
     final bool restoringFromPip = restoredController != null;
+    // 在 stopPip 清空小窗标志前消费并记录小窗来源：
+    // true = Pop 收起（接管小窗持有的 +1 播放器计数）；
+    // false = Push 收起（原页仍在栈内，本页须通过 getInstance() 补记一份计数）
+    final bool restoredFromPop =
+        restoringFromPip && PipOverlayService.consumeFromPop();
 
     // heroTag 是这组 GetX controller 的作用域标识。复用已有 controller
     // 时必须沿用其原 tag；这里只在页面初始化时决定一次，之后保持不变。
@@ -374,16 +404,27 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       (Get.arguments as Map)['heroTag'] = heroTag;
     }
 
-    // 如果有直播间 PiP 在运行，关闭它（采用非销毁式，避免干扰视频播放器单例）
+    // 如果有直播间 PiP 在运行，关闭它（Pop 收起时释放小窗独立持有的 +1 计数，
+    // 避免 _playerCount 永久虚高导致后续视频小窗被非自动播放视频抢占时 dispose 早返回漏停播）
     if (LivePipOverlayService.isInPipMode && !fromPip) {
       // 关闭小窗并停止直播播放（从列表点击视频应该停止旧的直播播放）
       final savedLive =
           LivePipOverlayService.getSavedController<LiveRoomController>();
+      final liveFromPop = LivePipOverlayService.consumeFromPop();
       // 旧直播 controller 就此退休，关闭其弹幕流/计时器/通知条目防泄漏
       LivePipOverlayService.cleanupSavedController();
-      LivePipOverlayService.stopLivePip(callOnClose: false);
-      // stopLivePip(callOnClose: false) 不会调用 onClose，手动暂停直播播放器
-      savedLive?.plPlayerController.pause();
+      LivePipOverlayService.stopLivePip(callOnClose: false, immediate: true);
+      final savedPlayer = savedLive?.plPlayerController;
+      if (savedPlayer != null) {
+        if (liveFromPop) {
+          savedPlayer.dispose();
+          if (savedPlayer.videoPlayerController != null && savedPlayer.isLive) {
+            savedPlayer.pause();
+          }
+        } else if (savedPlayer.isLive) {
+          savedPlayer.pause();
+        }
+      }
     }
 
     PlPlayerController.setPlayCallBack(playCallBack);
@@ -404,8 +445,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         // 直接使用保存的控制器
         videoDetailController = savedController;
         videoDetailController.isEnteringPip = false; // 重置标志
-        videoDetailController.$reopenLifeCycle(); // 重置 isClosed
-        Get.put(savedController, tag: heroTag);
+        _rebindRestoredController<VideoDetailController>(
+          savedController,
+          restoredFromPop: restoredFromPop,
+          expectStaleDelete: savedController.expectStaleRouteDelete,
+        );
 
         // 点击展开（归位动画中）：小窗仍在飞向本页，非销毁式 stopPip 推迟到
         // 握手完成由协调器触发 _finalizeRestore 执行；本页播放器先透明占位。
@@ -457,11 +501,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         // 从列表点击视频应该停止旧的播放）
         final savedController =
             PipOverlayService.getSavedController<VideoDetailController>();
-        final fromVideoPage =
-            VideoStackManager.getCount() > 1 ||
-            PipOverlayService.isVideoLikeRoute(Get.previousRoute);
         final savedWasPlaying =
-            fromVideoPage &&
+            !PipOverlayService.isFromPop &&
             (savedController?.plPlayerController.playerStatus.isPlaying ??
                 false);
         if (savedWasPlaying) {
@@ -472,9 +513,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           immediate: true,
           targetContextKey: targetContextKey,
           releaseSavedOwner: true,
-          // 旧视频页仍在栈内（链式进入新视频）时只暂停不 dispose，
-          // 保留播放器实例与计数供返回时恢复
-          disposeSavedOwnerPlayer: !fromVideoPage,
+          // 仅 Pop 收起时小窗独立持有播放器计数；Push 收起时原页仍在栈内，
+          // 只暂停不 dispose，保留播放器实例与计数供返回时恢复
+          disposeSavedOwnerPlayer: PipOverlayService.isFromPop,
         );
       }
       videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
@@ -505,9 +546,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 )
               : null);
       if (savedReplyController != null) {
-        _videoReplyController = savedReplyController;
-        _videoReplyController.isEnteringPip = false; // 重置标志
-        Get.put(savedReplyController, tag: heroTag);
+        _videoReplyController = savedReplyController
+          ..isEnteringPip = false; // 重置标志
+        _rebindRestoredController<VideoReplyController>(
+          savedReplyController,
+          restoredFromPop: restoredFromPop,
+          expectStaleDelete: savedReplyController.expectStaleRouteDelete,
+        );
         _logSponsorBlock('Restored VideoReplyController from PiP');
       } else {
         _videoReplyController = Get.put(
@@ -530,9 +575,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (videoDetailController.isFileSource) {
       if (savedIntroController != null &&
           savedIntroController is LocalIntroController) {
-        localIntroController = savedIntroController;
-        localIntroController.isEnteringPip = false; // 重置标志
-        Get.put(localIntroController, tag: heroTag);
+        localIntroController = savedIntroController
+          ..isEnteringPip = false; // 重置标志
+        _rebindRestoredController<LocalIntroController>(
+          localIntroController,
+          restoredFromPop: restoredFromPop,
+          expectStaleDelete: localIntroController.expectStaleRouteDelete,
+        );
         _logSponsorBlock('Restored LocalIntroController from PiP');
       } else {
         localIntroController = Get.put(LocalIntroController(), tag: heroTag);
@@ -540,9 +589,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     } else if (videoDetailController.isUgc) {
       if (savedIntroController != null &&
           savedIntroController is UgcIntroController) {
-        ugcIntroController = savedIntroController;
-        ugcIntroController.isEnteringPip = false; // 重置标志
-        Get.put(ugcIntroController, tag: heroTag);
+        ugcIntroController = savedIntroController
+          ..isEnteringPip = false; // 重置标志
+        _rebindRestoredController<UgcIntroController>(
+          ugcIntroController,
+          restoredFromPop: restoredFromPop,
+          expectStaleDelete: ugcIntroController.expectStaleRouteDelete,
+        );
         _logSponsorBlock(
           'Restored UgcIntroController from PiP, videoDetail.bvid: ${ugcIntroController.videoDetail.value.bvid}',
         );
@@ -552,9 +605,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     } else {
       if (savedIntroController != null &&
           savedIntroController is PgcIntroController) {
-        pgcIntroController = savedIntroController;
-        pgcIntroController.isEnteringPip = false; // 重置标志
-        Get.put(pgcIntroController, tag: heroTag);
+        pgcIntroController = savedIntroController
+          ..isEnteringPip = false; // 重置标志
+        _rebindRestoredController<PgcIntroController>(
+          pgcIntroController,
+          restoredFromPop: restoredFromPop,
+          expectStaleDelete: pgcIntroController.expectStaleRouteDelete,
+        );
         _logSponsorBlock('Restored PgcIntroController from PiP');
       } else {
         pgcIntroController = Get.put(PgcIntroController(), tag: heroTag);
@@ -577,22 +634,32 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoDetailController.pageOwner = this;
 
     if (restoringFromPip) {
-      plPlayerController = videoDetailController.plPlayerController;
+      plPlayerController = restoredFromPop
+          ? videoDetailController.plPlayerController
+          : PlPlayerController.getInstance();
+      videoDetailController.bindNeedsPlayerInit();
+      introController.startTimer();
       final wasPlaying = plPlayerController!.playerStatus.isPlaying;
 
-      // 重新创建 TabController，因为旧的 vsync (State) 已经失效
+      // 仅在旧 TabController 已释放或 tab 数量变化时重建；Pop 收起时释放旧实例避免 Ticker 泄漏，
+      // Push 收起时原页仍在栈内，不提前 dispose 旧实例以免原页卸载时访问失效对象
       final List<String> initialTabs = [
         videoDetailController.isFileSource ? '离线视频' : '简介',
         if (videoDetailController.showReply) '评论',
       ];
-      videoDetailController.tabCtr = TabController(
-        vsync: videoDetailController,
-        length: initialTabs.length,
-        initialIndex: videoDetailController.tabCtr.index.clamp(
-          0,
-          initialTabs.length - 1,
-        ),
-      );
+      final oldTabCtr = videoDetailController.tabCtr;
+      if (oldTabCtr.animation == null ||
+          oldTabCtr.length != initialTabs.length) {
+        final initialIndex = oldTabCtr.index.clamp(0, initialTabs.length - 1);
+        if (restoredFromPop && oldTabCtr.animation != null) {
+          oldTabCtr.dispose();
+        }
+        videoDetailController.tabCtr = TabController(
+          vsync: videoDetailController,
+          length: initialTabs.length,
+          initialIndex: initialIndex,
+        );
+      }
 
       plPlayerController!
         ..addStatusLister(playerListener)
@@ -935,10 +1002,37 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     WindowFacts.foldTransition.removeListener(_onFoldTransitionChange);
     VideoStackManager.decrement(); // 减少视频页面层级追踪
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
-    if (identical(videoDetailController.pageOwner, this)) {
+    final wasPageOwner = identical(videoDetailController.pageOwner, this);
+    if (wasPageOwner) {
       videoDetailController.pageOwner = null;
     }
-    final isInAppPip = PipOverlayService.isInPipMode;
+    final bool wasRestoreInFlight = _pipRestoreInFlight;
+    if (_pipRestoreInFlight) {
+      _pipRestoreInFlight = false;
+      if (PipOverlayService.isCurrentOwner(videoDetailController)) {
+        // 展开动画尚未握手完成本页即卸载（如入场早期快速返回），
+        // 同步中止归位小窗，避免 overlay 残留或后续误判本页仍受小窗保活
+        PipOverlayService.stopPip(
+          callOnClose: false,
+          immediate: true,
+          resetState: true,
+        );
+      }
+    }
+    if (!wasRestoreInFlight &&
+        !_transferredPlayerRefToPip &&
+        _isEnteringPipMode &&
+        wasPageOwner &&
+        PipOverlayService.transition.phase != PipPhase.restoring &&
+        PipOverlayService.isCurrentOwner(videoDetailController)) {
+      // Push 收起原页在小窗存活期间被强行移出栈（如 Get.offAll），且尚无恢复页
+      // 接管 pageOwner，将本页持有的 +1 计数转交给活跃小窗，避免小窗后续关闭时漏 dispose
+      PipOverlayService.adoptDetachedOwnerRef(videoDetailController);
+      _transferredPlayerRefToPip = true;
+    }
+    final isInAppPip =
+        _transferredPlayerRefToPip ||
+        PipOverlayService.isCurrentOwner(videoDetailController);
     // 如果 _pipRetryPending=true 但用户没有继续 pop（_onPopInvokedWithResult 未触发），
     // 说明用户通过其他方式离开（点导航栏、Get.offAll 等），需要主动暂停播放器。
     if (_pipRetryPending && !isInAppPip && !_isEnteringPipMode) {
@@ -969,15 +1063,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     if (!videoDetailController.isFileSource &&
+        wasPageOwner &&
         !isInAppPip &&
         !_isEnteringPipMode) {
-      if (videoDetailController.isUgc) {
-        ugcIntroController
-          ..cancelTimer()
-          ..videoDetail.close();
-      } else {
-        pgcIntroController.cancelTimer();
-      }
+      introController.cancelTimer();
     }
 
     if (!videoDetailController.removeSafeArea) {
@@ -985,11 +1074,30 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     if (!videoDetailController.plPlayerController.isCloseAll) {
-      if (isInAppPip || _isEnteringPipMode) {
-        videoDetailController.makeHeartBeat();
+      if (_transferredPlayerRefToPip) {
+        // 本页持有的 +1 播放器计数已转交给小窗，不再重复 dispose；
+        // 仅当小窗仍存活时补一次心跳（小窗若已先关闭/抢占，清理路径已上报）
+        if (PipOverlayService.isCurrentOwner(videoDetailController)) {
+          videoDetailController.makeHeartBeat();
+        }
       } else {
-        videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
+        if (wasPageOwner) {
+          videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
+        }
         if (plPlayerController != null) {
+          if (videoDetailController.isFileSource) {
+            if (!plPlayerController!.isLive &&
+                plPlayerController!.isCurrentVideoSource(
+                  bvid: videoDetailController.bvid,
+                  cid: videoDetailController.cid.value,
+                )) {
+              videoDetailController.playedTime = Duration(
+                milliseconds: plPlayerController!.positionInMilliseconds,
+              );
+            }
+            // 在 dispose 播放器单例之前直接落盘离线进度，消除与 GetX onClose 的顺序耦合
+            videoDetailController.cacheLocalProgress();
+          }
           videoDetailController.makeHeartBeat();
           unawaited(plPlayerController!.dispose());
         } else {
@@ -1032,7 +1140,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     // 确定是否需要释放/暂停资源
     final bool shouldKeepAlive =
-        _isEnteringPipMode || PipOverlayService.isInPipMode || willStartPip;
+        _isEnteringPipMode ||
+        PipOverlayService.isCurrentOwner(videoDetailController) ||
+        willStartPip;
 
     introController.cancelTimer();
 
@@ -1122,6 +1232,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         _logSponsorBlock(
           'Returning to video page with matching active PiP, closing PiP overlay',
         );
+        // 若该小窗是由同视频复用页（Page 2）Pop 收起产生的，小窗多持有一份 +1 计数；
+        // 本页自身已有一份计数，回收小窗时须归还那份多余计数
+        if (PipOverlayService.consumeFromPop()) {
+          PlPlayerController.updatePlayCount();
+        }
         // 小窗里的实际状态是用户最新的播放意图（可能在小窗中手动暂停过），
         // 先于关闭小窗记录，交由 didPopNext 末尾统一对账
         videoDetailController.playerStatus = plPlayerController?.playerStatus;
@@ -1131,6 +1246,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           _pipRestoreInFlight = true;
           _schedulePipRestoreAttach();
         } else {
+          _pipRestoreInFlight = false;
           PipOverlayService.stopPip(
             callOnClose: false,
             immediate: true,
@@ -1148,6 +1264,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           'Returning to video page but PiP has different controller, closing PiP',
         );
         PipOverlayService.stopPip(callOnClose: true, immediate: true);
+        _pipRestoreInFlight = false;
         // 当前页面之前可能曾尝试进入小窗（didPushNext 设置了 _isEnteringPipMode = true），
         // 但被其他视频抢占。需要重置该标志，否则 dispose 会跳过播放器清理，
         // 且 PopScope 不在 widget tree 中导致后续返回无法触发新的小窗
@@ -1155,8 +1272,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         // 标记需要重试 PiP：关了别人的 PiP，恢复播放器后应尝试启动自己的 PiP
         _pipRetryPending = true;
       }
-    } else if (_isEnteringPipMode || videoDetailController.isEnteringPip) {
-      _resetEnteringPipFlags();
+    } else {
+      _pipRestoreInFlight = false;
+      if (_isEnteringPipMode || videoDetailController.isEnteringPip) {
+        _resetEnteringPipFlags();
+      }
     }
     // 视频页返回时，若直播小窗仍在运行，也需关闭
     if (LivePipOverlayService.isInPipMode) {
@@ -1263,9 +1383,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     _syncCurrentMediaSessionOnResume();
 
-    // 重注册全屏画质切换回调。
-    // PlPlayerController 是单例，新视频页面 push 时会覆盖回调为其 controller 的闭包，
-    // 返回本页后必须重新注册，否则进入全屏时会使用错误 controller 的数据。
+    // 重注册全屏画质切换回调与重初始化兜底回调。
+    // PlPlayerController 是单例，新视频/直播页面 push 时会覆盖回调为其 controller 的闭包，
+    // 返回本页后必须重新注册，否则进入全屏或自动只听第三层恢复会失效。
+    videoDetailController.bindNeedsPlayerInit();
     if (Platform.isAndroid || Platform.isIOS) {
       videoDetailController.setupFullScreenQualitySwitch();
     }
@@ -1900,24 +2021,23 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
     final showSeason = _shouldShowSeasonPanel;
-    final tabCount = (videoDetailController.isFileSource || showIntro ? 1 : 0) +
-        (videoDetailController.showReply ? 1 : 0) + (showSeason ? 1 : 0);
-    final textScale = max(1.0, MediaQuery.textScalerOf(context).scale(13) / 13);
     return VideoPaneResizer(
       key: _isPageOwner ? _paneResizerKey : null,
       enabled: _isPageRatioEnabled,
       automaticWidth: width,
-      minRightWidth: max(320, tabCount * 96.0 + 116) * textScale,
       hasIntro: !videoDetailController.isFileSource,
       readRatio: () => Pref.videoPaneRatio,
       saveRatio: Pref.saveVideoPaneRatio,
+      readShowDragHandle: () => Pref.videoPaneShowDragHandle,
+      saveShowDragHandle: Pref.saveVideoPaneShowDragHandle,
       onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
-      builder: (width, size) => _buildLandscapePanes(
+      builder: (width, size, highlightRightPane) => _buildLandscapePanes(
         isFullScreen: isFullScreen,
         width: width,
         size: size,
         showIntro: showIntro,
         showSeason: showSeason,
+        highlightRightPane: highlightRightPane,
       ),
     );
   }
@@ -1928,6 +2048,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     required Size size,
     required bool showIntro,
     required bool showSeason,
+    required bool highlightRightPane,
   }) {
     final videoWidth = isFullScreen ? size.width : width;
     final height = width / Style.aspectRatio16x9;
@@ -1968,8 +2089,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           child: SizedBox(
             width: max(0.0, size.width - width),
             height: size.height,
-            child: MiniScaffold(
-              key: _ownedKey(videoDetailController.childKey),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              color: highlightRightPane
+                  ? colorScheme.surfaceContainerLow
+                  : colorScheme.surfaceContainerLow.withValues(alpha: 0),
+              child: MiniScaffold(
+                key: _ownedKey(videoDetailController.childKey),
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2012,6 +2139,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),
@@ -3180,9 +3308,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       plPlayerController?.disableAutoEnterPip();
     }
     if (didPop) {
+      final bool wasRestoreInFlight = _pipRestoreInFlight;
+      if (wasRestoreInFlight) {
+        // 归位动画中途（返回展开或点击展开）立即再次返回：同步中止归位小窗并复位
+        // 进入小窗标志，确保下方的 pauseOnPop 立即生效、不会残留旧小窗或误跳过清理。
+        _pipRestoreInFlight = false;
+        if (PipOverlayService.isCurrentOwner(videoDetailController)) {
+          PipOverlayService.stopPip(
+            callOnClose: false,
+            immediate: true,
+            resetState: true,
+          );
+        }
+        _resetEnteringPipFlags();
+      }
       final manual = _manualPipRequested;
       _manualPipRequested = false;
-      _startInAppPipIfNeeded(fromPop: true, manual: manual);
+      if (!wasRestoreInFlight) {
+        _startInAppPipIfNeeded(fromPop: true, manual: manual);
+      }
       // 消费 didPopNext else 分支设的重试标志（用户真的继续 pop 了）。
       // 立即调用通常足够（didPopNext 已同步关闭其他 PiP，playerInit 多半已完成）；
       // 若立即失败（rapid back press 时 playerInit 还在 await，playerStatus 不是 playing），
@@ -3192,6 +3336,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         _pipRetryPending = false;
         if (needDeferredRetry) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
             _startInAppPipIfNeeded(fromPop: true);
           });
         }
@@ -3340,6 +3485,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     // 设置标志，防止 didPushNext 清理 SponsorBlock 数据
     _isEnteringPipMode = true;
+    // 小窗不展示同时在看人数，进入小窗即停止轮询（Push 收起已在 didPushNext 停止，
+    // Pop 收起不走 didPushNext，必须在此同步取消，防止小窗期间及关闭后持续发请求）
+    introController.cancelTimer();
     _logSponsorBlock(
       'Starting PiP mode, segmentList.length: ${videoDetailController.segmentList.length}',
     );
@@ -3389,6 +3537,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       additionalControllers: additionalControllers,
       context: context,
       sourceRect: sourceRect,
+      fromPop: fromPop,
       // 轻量小窗内容：纹理+弹幕+缓冲指示，不再复用完整 PLVideoPlayer，
       // 小窗副本与页面副本彻底解耦（字幕随之不在小窗显示）
       videoPlayerBuilder: (isNative, w, h) => PipMiniVideoContent(
@@ -3427,8 +3576,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         }
         args['fromPip'] = true;
 
-        // 重置标志
-        _isEnteringPipMode = false;
+        // 不提前清除 _isEnteringPipMode：若展开超时回退到 active 态，原页仍须
+        // 保留小窗归属标记以支持 adoptDetachedOwnerRef 与正常清理；真正回到原页
+        // （didPopNext）或点击 X（onClose）时再重置。
         _logSponsorBlock(
           'Tap to return from PiP, args contains: bvid=${args['bvid']}, cid=${args['cid']}, heroTag=${args['heroTag']}, title=${args['title']}, segmentList.length: ${videoDetailController.segmentList.length}',
         );
@@ -3436,6 +3586,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         Get.toNamed('/videoV', arguments: args);
       },
     );
+
+    if (fromPop && PipOverlayService.isCurrentOwner(videoDetailController)) {
+      _transferredPlayerRefToPip = true;
+    }
 
     // 不需要重新初始化 SponsorBlock，因为 positionSubscription 已经存在并在工作
     // 重新调用 initSkip() 会取消并重新创建 subscription，可能导致失效
@@ -3454,21 +3608,35 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     plPlayerController ??= videoDetailController.plPlayerController;
     if (plPlayerController != null) {
       if (videoDetailController.isFileSource) {
-        videoDetailController.playedTime = Duration(
-          milliseconds: plPlayerController!.positionInMilliseconds,
-        );
+        if (!plPlayerController!.isLive &&
+            plPlayerController!.isCurrentVideoSource(
+              bvid: videoDetailController.bvid,
+              cid: videoDetailController.cid.value,
+            )) {
+          videoDetailController.playedTime = Duration(
+            milliseconds: plPlayerController!.positionInMilliseconds,
+          );
+        }
         videoDetailController.cacheLocalProgress();
       }
-      videoDetailController.makeHeartBeat();
-      if (mounted) {
-        // owner 页面仍在路由栈内，只能暂停：dispose 会消耗页面持有的
+      videoDetailController
+        ..makeHeartBeat()
+        // 按 X 是明确的停止意图，改写快照使同 controller 下层原页返回时保持暂停而非续播
+        ..playerStatus = PlayerStatus.paused;
+      if (mounted && !_transferredPlayerRefToPip) {
+        // owner 页面仍在路由栈内且未转交引用，只能暂停：dispose 会消耗页面持有的
         // _playerCount，返回后恢复时 setDataSource 会因计数为 0 静默中止，
         // 播放器区域永久黑屏且失去交互
         plPlayerController!.pause();
-        // 按 X 是明确的停止意图，改写快照使返回后保持暂停而非续播
-        videoDetailController.playerStatus = PlayerStatus.paused;
       } else {
         plPlayerController!.dispose();
+        if (plPlayerController!.videoPlayerController != null &&
+            plPlayerController!.matchesVideoSource(
+              bvid: videoDetailController.bvid,
+              cid: videoDetailController.cid.value,
+            )) {
+          plPlayerController!.pause();
+        }
       }
     } else {
       PlPlayerController.updatePlayCount();
@@ -3497,17 +3665,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     pgcIntroController.queryVideoIntro();
   }
 
-  void onShowMemberPage(int? mid) {
+  void onShowMemberPage(int mid) {
     videoDetailController.childKey.currentState?.showBottomSheet(
       constraints: const BoxConstraints(),
       dragHeight: 100,
-      (context) {
-        return HorizontalMemberPage(
-          mid: mid,
-          videoDetailController: videoDetailController,
-          ugcIntroController: ugcIntroController,
-        );
-      },
+      (context) => HorizontalMemberPage(
+        mid: mid,
+        videoDetailController: videoDetailController,
+        ugcIntroController: ugcIntroController,
+      ),
     );
   }
 }

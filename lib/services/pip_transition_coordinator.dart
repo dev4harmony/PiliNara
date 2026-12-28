@@ -60,6 +60,28 @@ class PipWindowMemory {
     if (maxScale <= minScale) return minScale;
     return scale.clamp(minScale, maxScale);
   }
+
+  /// 计算小窗在 [screen] 下的实际显示尺寸与钳制后缩放比例（不修改 [scale]）。
+  /// 窗体渲染与手势起点均使用该结果，避免临时窗口尺寸（如关闭系统 PiP 后的
+  /// 退场/首帧、分屏、旋转）反写进意图缩放或会话记忆。
+  static ({double scale, double width, double height}) resolveDisplayGeometry(
+    double intentScale,
+    Size screen, {
+    required bool isVertical,
+  }) {
+    final baseLong = basePipLong(screen);
+    final baseShort = basePipShort(screen);
+    final dispScale = clampScaleContinuous(
+      intentScale,
+      screen,
+      isVertical: isVertical,
+    );
+    return (
+      scale: dispScale,
+      width: (isVertical ? baseShort : baseLong) * dispScale,
+      height: (isVertical ? baseLong : baseShort) * dispScale,
+    );
+  }
 }
 
 /// 应用内小窗过渡动画协调器(视频/直播小窗各持一实例)。
@@ -210,9 +232,22 @@ class PipTransitionCoordinator extends ChangeNotifier {
 
   /// 小窗被瞬时关闭(X 关闭、被其他视频抢占等)时由 stopPip 调用
   void reset() {
+    final pendingPageReady = _onRestorePageReady;
     _cancelRestoreHandshake();
     _sourceRect = null;
     _phase = PipPhase.hidden;
+    if (pendingPageReady != null) {
+      // 恢复页已上报 attach 但动画未播完就被外部抢占/关闭：仍需唤醒其 onCompleted，
+      // 避免恢复页的 _pipRestoreInFlight 永久卡死在透明占位状态。
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback(
+          (_) => pendingPageReady(),
+        );
+      } else {
+        pendingPageReady();
+      }
+    }
     _notify();
   }
 

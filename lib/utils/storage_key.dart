@@ -13,7 +13,8 @@ abstract final class SettingBoxKey {
       // 鸿蒙「横屏适配模式」：自适应 / 强制启用 / 强制禁用
       harmonyHorizontalLayoutMode = 'harmonyHorizontalLayoutMode',
       fullscreenLayout = 'fullscreenLayout',
-      videoPaneRatio = 'videoPaneRatio';
+      videoPaneRatio = 'videoPaneRatio',
+      videoPaneShowDragHandle = 'videoPaneShowDragHandle';
 
   static const String btmProgressBehavior = 'btmProgressBehavior',
       defaultVideoQa = 'defaultVideoQa',
@@ -211,6 +212,7 @@ abstract final class SettingBoxKey {
       showMemberShop = 'showMemberShop',
       enablePlayAll = 'enablePlayAll',
       enableTapDm = 'enableTapDm',
+      enableTwoFingerDoubleTapDm = 'enableTwoFingerDoubleTapDm',
       setSystemBrightness = 'setSystemBrightness',
       enableAppVolume = 'enableAppVolume',
       appVolume = 'appVolume',
@@ -398,7 +400,9 @@ abstract final class LocalCacheKey {
       remarkMids = 'remarkMids',
       cdnNodeList = 'cdnNodeList',
       cdnNodeListTime = 'cdnNodeListTime',
-      cdnNodeRegion = 'cdnNodeRegion';
+      cdnNodeRegion = 'cdnNodeRegion',
+      sponsorBlockServerList = 'sponsorBlockServerList',
+      sponsorBlockServerListTime = 'sponsorBlockServerListTime';
 }
 
 abstract final class VideoBoxKey {

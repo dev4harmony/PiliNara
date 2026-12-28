@@ -35,9 +35,9 @@
 
 | 名称 | 值 | 说明 |
 | --- | --- | --- |
-| 上次同步上游版本 | `2.2.1 -[Tsaritsa]`（`tag: 2.2.1` = `5b5fd2004`） | 上游曾将版本号从 `2.6.2`（`a80c655ac`）重排回 `2.2.1` 以对齐 `PiliPlus` |
-| 对应本仓发布 tag | `2.2.1-ohos`（`b0eaa1ff6`） | 包含 `5b5fd2004` 双父合并及后续弱网重载、弹幕合并小窗、看门狗平板/2in1、专栏选词修复 |
-| 下轮同步区间起点 | `5b5fd2004..upstream/main` | 因保留双父合并，下一轮直接从 `5b5fd2004` 之后评估 |
+| 上次同步上游版本 | `2.2.2 -[Anastasya]`（`661ebe469`） | 上游合入 Flutter 3.50.2（本仓保持 `oh-3.47.9-dev` 与锁定依赖）、CDN 换源修复、弹幕合并共享 Worker 重写、小窗生命周期收口、SponsorBlock ReBSB 与双指双击开关弹幕 |
+| 对应本仓发布 tag | `2.2.2-ohos`（`sync-2.2.2`） | 包含 `661ebe469` 双父合并，保留全部鸿蒙适配层、弱网两段式恢复与弹幕保活池 |
+| 下轮同步区间起点 | `661ebe469..upstream/main` | 因保留双父合并，下一轮直接从 `661ebe469` 之后评估 |
 
 ### 1.3 构建与运行环境
 
@@ -201,19 +201,21 @@ lib/utils/{screenshot,image_memory_cleaner}.dart
 | `NativePlayer.mpv` / `player.ctx` / `commandWithResult` / `playbackRestart` | **全部不存在** | 上游 `51718b8c9` 新增的 `lib/utils/volume_boost.dart` 强依赖这些符号，必须**删除 `volume_boost.dart`**，保留 `lib/models/common/audio_normalization.dart` 中 `AudioNormalizationMixin.setVolumeCapped` 的 `alimiter` 实现（仅保留上游音量模式隔离与 UI 文案） |
 | `Player.setProperty` 同步 / `setShader` 双参 | `player.platform!.maybeAsNativePlayer.setProperty(...)` | `setProperty` 经 `maybeAsNativePlayer` 调用；`setShader` 单参调用 |
 | 副字幕 `setSecondarySubtitleTrack` & `SubtitleViewConfiguration` 4 参 | fork 已补齐 | 保留完整双语字幕实现 |
-| 单测 FakePlayer（`test/audio_progress_sync_test.dart`、`test/player_resume_flow_test.dart`） | 1.2.3 需实现 `Player` + `NativePlayer`、`PlayerState.copyWith`、25 参 `PlayerStream` | 合并上游新增单测后需按 1.2.3 接口补齐 FakePlayer，并用 `dart analyze` 验证 `test/` 0 error |
+| 单测 FakePlayer（`test/audio_progress_sync_test.dart`、`test/player_resume_flow_test.dart`、`test/pip_lifecycle_cleanup_test.dart`、`test/sponsor_block_skip_test.dart`） | 1.2.3 需实现 `Player` + `NativePlayer`、`PlayerState.copyWith`、25 参 `PlayerStream` | 合并上游新增单测后需按 1.2.3 接口补齐 FakePlayer（另 `test/related_video_layout_test.dart` 去掉与 `material_ui` 冲突的 `RenderParagraph` 导入），并用 `dart analyze` 验证 `test/` 0 error |
 
-### 6.2 上游私有 Flutter SDK 补丁 API 收敛（每轮必查）
+### 6.2 上游私有 Flutter SDK 补丁与 Flutter 3.50+ 差异收敛（每轮必查）
 
-即使已升级到 `oh-3.47.9-dev`，上游仍对 Flutter SDK 维护私有补丁（`lib/scripts/media_query.patch`、`tabs.patch` 等）。**本仓禁止修改 SDK**，每次合并后必须全仓 grep 并替换为标准 API：
+即使已升级到 `oh-3.47.9-dev`（Dart `3.13.7`），上游 2.2.2 起已升至 Flutter `3.50.2`（Dart `>=3.14.0`）并仍对 Flutter SDK 维护私有补丁（`lib/scripts/*.patch`）。**本仓禁止修改 SDK**，每次合并后必须全仓 grep 并替换为标准 API 或保留 3.47.9 兼容实现：
 
-| 上游私有补丁 API | 标准等价替换 | 备注 |
+| 上游私有补丁 / 3.50+ 依赖 API | 本仓等价替换 / 保留策略 | 备注 |
 | --- | --- | --- |
 | `MediaQuery.isPortraitOf(context)` | `MediaQuery.sizeOf(context).isPortrait` | 需 import `package:PiliPlus/utils/extension/size_ext.dart`（`width < 600 \|\| height >= width`） |
 | `MediaQuery.shortestSideOf(context)` | `MediaQuery.sizeOf(context).shortestSide` | 15+ 文件高频出现，含自动合并文件 |
 | `MediaQuery.isTabletOf(context)` | `MediaQuery.sizeOf(context).shortestSide >= 600` | — |
 | `WidgetSpan(rawText: ...)` | 移除 `rawText` 参数 | — |
 | `DynTabBar` | 删除 `dyn_tab_bar.dart`，沿用标准 `TabBar` | 同时删掉上游重新带入的 `lib/scripts/media_query.patch` |
+| Flutter 3.50 控件副本（`ui.Hyphens` 等：`lib/common/widgets/flutter/{text,text_field,chat_list_view,live_list_view,popup_menu,vertical_tabs}`、`text_more/*`） | 保持 OURS `oh-3.47.9-dev` 版本，并保持 `text_ellipsis/*` 删除态 | 3.47.9 SDK 无 `ui.Hyphens` 等 3.50 API |
+| `piliplus_share` / `extended_nested_scroll_view` 1 参 `pinnedHeaderSliverHeightBuilder` / `nativeapi 0.6.3` 的 `WindowScaleFactorChangedEvent` | `refresh_indicator.dart` 保留 `extended_nested_scroll_view/refresh.dart`；`member/view.dart` 与 `video/view.dart` 保持 0 参 `pinnedHeaderSliverHeightBuilder: ()`；`window_controller.dart` 移除 `WindowScaleFactorChangedEvent` 分支 | 本仓锁定 `extended_nested_scroll_view 6.2.1` 与 `nativeapi 0.5.10` |
 
 ### 6.3 每轮同步必须手工复核的 6 大高风险交叉点
 
@@ -319,3 +321,4 @@ flutter build hap --dart-define-from-file=.vscode/env.json
 | `2.1.5.1-Pearl-ohos` | 初版移植（merge-base `32538c4d7`） | `3.44.9`（Dart 3.12.2） | 首次将 PiliPlus `ohos` 适配层合入 PiliNara，补 `flutter_math_fork`、`share_plus` 降级与 HDR 体系 |
 | `2.6.2-ohos`（PR #7） | `a80c655ac`（`2.6.2 -[Aha]`） | **`oh-3.47.9-dev`**（Dart 3.13） | 升级至 Flutter 3.47.9 鸿蒙分支，移除 `3.44.9` 降级，引入 `packages/cnativeapi` & `packages/file_picker`，随后 `material_ui`/`cupertino_ui` 迁至远程 git fork，并引入智感旋转与设备形态方向策略 |
 | `2.2.1-ohos`（PR #16，`b0eaa1ff6`） | `5b5fd2004`（`2.2.1 -[Tsaritsa]`） | `oh-3.47.9-dev` | 跟进 55 个上游提交（全屏布局编辑、双栏比例、弹幕规则即时生效、粉丝勋章、多账号续播等）；保留 `AudioNormalizationMixin.setVolumeCapped` 并移除不兼容的 `volume_boost.dart`；修复流空闲断连误重载、弹幕合并小窗丢失、看门狗扩展平板/2in1 与专栏选词 |
+| `2.2.2-ohos`（`sync-2.2.2`） | `661ebe469`（`2.2.2 -[Anastasya]`） | `oh-3.47.9-dev` | 跟进 58 个上游提交：修复非标端口残留与 `/v1/resource` MCDN 换源失败（含 `*.edge.mountaintoys.cn` 子域名与 `VideoUtils.openFailureHint()` 接入弱网恢复提示，解决 #22）、弹幕合并共享 Worker 与两阶段发射（保留 `DanmakuControllerPool` 与 `DanmakuMergeCancelled`）、应用内小窗生命周期与缩放修复、双指双击开关弹幕、SponsorBlock ReBSB 节点选择器与 AIGC 标签、AI 多P上下文与可搜索虚拟化选择器、HTTP/2 `http/1.1` 回退等；跳过上游 Flutter 3.50.2 控件与依赖升级，保持 `oh-3.47.9-dev` 与锁定依赖零漂移 |

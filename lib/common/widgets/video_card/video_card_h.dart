@@ -64,17 +64,14 @@ class VideoCardH extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: .start,
                 children: [
-                  SizedBox(
-                    height: adaptive ? 100 : null,
-                    child: AspectRatio(
-                      aspectRatio: Style.aspectRatio,
-                      child: _CoverBuilderH(
-                        cover: videoItem.cover,
-                        badge: videoItem.badge,
-                        duration: videoItem.duration,
-                        progress: videoItem.progress,
-                        colorScheme: theme.colorScheme,
-                      ),
+                  AspectRatio(
+                    aspectRatio: Style.aspectRatio,
+                    child: _CoverBuilderH(
+                      cover: videoItem.cover,
+                      badge: videoItem.badge,
+                      duration: videoItem.duration,
+                      progress: videoItem.progress,
+                      colorScheme: theme.colorScheme,
                     ),
                   ),
                   const SizedBox(width: 10),
