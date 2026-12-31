@@ -999,7 +999,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
-    _autoEnterFullScreenTimer?.cancel();
+    _leaveVideoPage();
     WindowFacts.foldTransition.removeListener(_onFoldTransitionChange);
     VideoStackManager.decrement(); // 减少视频页面层级追踪
     // 仍是 owner 才释放；被下层页面在 didPopNext 收回后这里不能再清
@@ -1114,6 +1114,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   @override
+  void didPop() {
+    super.didPop();
+    _leaveVideoPage();
+  }
+
+  void _leaveVideoPage() {
+    isShowing = false;
+    // 覆盖页可能锁竖屏，返回时不能把它的窗口尺寸当作本页从横屏转回竖屏。
+    _windowWasLandscapeInFullScreen = false;
+    _autoEnterFullScreenTimer?.cancel();
+  }
+
+  @override
   // 离开当前页面时
   void didPushNext() {
     if (Get.routing.route is HeroDialogRoute) {
@@ -1122,7 +1135,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     super.didPushNext();
     _paneResizerKey.currentState?.cancelEditing();
-    isShowing = false;
+    _leaveVideoPage();
 
     WidgetsBinding.instance.removeObserver(this);
 
@@ -1211,7 +1224,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
-  
+    if (OS.isHarmony) {
+      // 返回时窗口尺寸可能未变，且下方恢复播放器的流程可能异步等待。
+      // 帧尾使用本页当前的窗口方向与布局同步全屏状态。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_canSyncAutoFullScreen) return;
+        _syncHarmonyAutoFullScreen();
+        // 同步过程中排入的帧尾回调需要下一帧执行。
+        WidgetsBinding.instance.ensureVisualUpdate();
+      });
+    }
+
     // 从覆盖页面返回播放页时重新进入沉浸模式：移除安全边距（页面级沉浸）
     // 或仍处于全屏（全屏沉浸）时恢复隐藏
     if (videoDetailController.removeSafeArea || isFullScreen) {
@@ -1450,15 +1473,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           ? maxVideoHeight
           : minVideoHeight;
 
-    // 跟踪本次全屏期间窗口是否曾为横屏，见定义出
-    if (isFullScreen) {
-      if (!isPortrait) {
-        _windowWasLandscapeInFullScreen = true;
-      }
-    } else {
-      _windowWasLandscapeInFullScreen = false;
-    }
-
     theme = videoDetailController.plPlayerController.darkVideoPage
         ? ThemeUtils.darkTheme
         : Theme.of(context);
@@ -1470,88 +1484,120 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       (OS.isHarmony && isFullScreen) ||
       (isWindowMode && isFullScreen && !isPortrait);
 
+  // 重建和延迟回调都要核实页面归属，防止被覆盖或正在退场的旧页操作播放器。
+  bool get _canSyncAutoFullScreen =>
+      mounted &&
+      isShowing &&
+      _isPageOwner &&
+      !_pipRestoreInFlight &&
+      !videoDetailController.plPlayerController.isPipMode;
+
+  // 鸿蒙小窗、分屏与折叠过渡期内，窗口宽高比不能代表设备方向。
+  bool get _aspectIsOrientation =>
+      !OS.isHarmony ||
+      (!WindowFacts.isMiniWindow &&
+          !WindowFacts.isWindowMode &&
+          !WindowFacts.foldTransition.value);
+
+  bool get _shouldAutoEnterFullScreen =>
+      !isPortrait &&
+      !isFullScreen &&
+      _usesPortraitLayout &&
+      _aspectIsOrientation;
+
+  bool get _shouldAutoExitFullScreen {
+    if (!isPortrait ||
+        !isFullScreen ||
+        !_windowWasLandscapeInFullScreen ||
+        !_aspectIsOrientation ||
+        videoDetailController.isVertical.value) {
+      return false;
+    }
+    final player = videoDetailController.plPlayerController;
+    if (player.controlsLock.value ||
+        player.foregroundResyncing ||
+        player.editingFullscreenLayout) {
+      return false;
+    }
+    if (_usesPortraitLayout) {
+      // 鸿蒙手动全屏也跟随系统旋转，转回竖屏时允许退出。
+      return OS.isHarmony || !player.isManualFS;
+    }
+    // 4:3 平板竖屏时使用近方形布局，仅退出从竖屏临时转横的全屏。
+    return OS.isHarmony &&
+        !_usesLandscapeLayout &&
+        OrientationPolicy.isTempLandscapeFullScreen;
+  }
+
   void _scheduleAutoFullScreen() {
     if (_autoEnterFullScreenTimer?.isActive == true) return;
-    final player = videoDetailController.plPlayerController;
+
     void enterFullScreen() {
-      if (!mounted ||
-          _lifecycleState != AppLifecycleState.resumed ||
-          player.foregroundResyncing ||
-          WindowFacts.foldTransition.value ||
-          isPortrait ||
-          isFullScreen) {
+      if (!_canSyncAutoFullScreen || !_shouldAutoEnterFullScreen) return;
+      final player = videoDetailController.plPlayerController;
+      if (_lifecycleState != AppLifecycleState.resumed ||
+          player.foregroundResyncing) {
         return;
       }
       player.triggerFullScreen(status: true, isManualFS: false);
     }
 
+    // 未开启自动播放时，页面的局部 plPlayerController 可能尚未初始化。
+    final player = videoDetailController.plPlayerController;
     final remaining = player.autoFullScreenSuppressionRemaining;
     if (remaining == Duration.zero) {
       WidgetsBinding.instance.addPostFrameCallback((_) => enterFullScreen());
     } else {
-      // 退出全屏后的短暂抑制用于避免立即回弹；到期必须补一次检查，否则
-      // 抑制期内转横会永久停在有状态栏的横屏非全屏布局。
+      // 抑制期内转横时，到期补一次检查，避免滞留在横屏非全屏布局。
       _autoEnterFullScreenTimer = Timer(remaining, enterFullScreen);
     }
   }
 
+  void _scheduleAutoExitFullScreen() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_canSyncAutoFullScreen || !_shouldAutoExitFullScreen) return;
+      videoDetailController.plPlayerController.triggerFullScreen(
+        status: false,
+        isManualFS: false,
+      );
+    });
+  }
+
+  /// 多个播放页共用播放器，只有当前页可以根据窗口方向切换全屏。
+  void _syncHarmonyAutoFullScreen() {
+    if (!_canSyncAutoFullScreen) {
+      _autoEnterFullScreenTimer?.cancel();
+      return;
+    }
+    if (isFullScreen) {
+      if (!isPortrait) {
+        _windowWasLandscapeInFullScreen = true;
+      }
+    } else {
+      _windowWasLandscapeInFullScreen = false;
+    }
+
+    if (!PlatformUtils.isMobile) return;
+
+    if (_usesPortraitLayout &&
+        !isFullScreen &&
+        videoDetailController.removeSafeArea) {
+      hideSystemBar();
+    }
+    if (_shouldAutoEnterFullScreen) {
+      _scheduleAutoFullScreen();
+    } else {
+      _autoEnterFullScreenTimer?.cancel();
+      if (_shouldAutoExitFullScreen) {
+        _scheduleAutoExitFullScreen();
+      }
+    }
+  }
+
   Widget get childWhenDisabled {
-    if (PlatformUtils.isMobile && mounted && isShowing && !isFullScreen) {
-      if (videoDetailController.removeSafeArea) {
-        hideSystemBar();
-      }
-    }
-    if (PlatformUtils.isMobile) {
-      // 鸿蒙自由小窗/分屏等受限窗口内窗口宽高比不代表设备方向：横屏
-      // 小窗退出全屏时窗口尚未恢复竖屏尺寸，此处若按"非竖屏"自动重进
-      // 全屏会形成退不出去的回环；分屏等受限窗口无法旋转到横屏，竖屏
-      // 窗口同样不代表设备方向，「转回竖屏自动退全屏」会把手动全屏
-      // 刚进就退。受限窗口一律跳过方向驱动的自动进/退全屏，交给手动。
-      //
-      // 用 controller 的恒非空单例而非本页局部 plPlayerController：未开启自动
-      // 播放时局部引用为 null，横屏仍须自动进全屏（hideSystemBar 在
-      // triggerFullScreen 内），否则状态栏不会被隐藏。上游通过设备方向监听器
-      // 同样无条件自动进全屏（与播放器是否初始化无关），这里行为保持一致。
-      final player = videoDetailController.plPlayerController;
-      final aspectIsOrientation =
-          !OS.isHarmony ||
-          (!WindowFacts.isMiniWindow &&
-              !WindowFacts.isWindowMode &&
-              !WindowFacts.foldTransition.value);
-      if (!isPortrait && !isFullScreen && aspectIsOrientation) {
-        _scheduleAutoFullScreen();
-      } else {
-        _autoEnterFullScreenTimer?.cancel();
-      }
-      if (aspectIsOrientation &&
-          isPortrait &&
-          isFullScreen &&
-          // 仅确实由横屏旋转回竖屏时才退出全屏
-          // 竖屏视频全屏始终为竖屏，不受isVertical竞态影响
-          _windowWasLandscapeInFullScreen &&
-          // 鸿蒙手动进全屏（auto/ratio 等）同样跟随传感器转屏，
-          // 手机转回竖屏时窗口会跟着转回，需要自动退出全屏；
-          // 强制竖屏/不旋转模式除外（竖屏全屏是稳定目标状态）。
-          // gravity 模式手动进全屏不把窗口转到视频方向（放开方向交给
-          // 重力），竖着拿设备全屏横屏视频时竖屏窗口不代表转回竖屏，
-          // 不应自动退出，否则横屏视频全屏会刚进就退。
-          // 自动进全屏（倾斜手机触发）仍保留退出行为，对齐安卓。
-          // 鸿蒙：方向由系统接管，FullScreenMode 已不再生效——窗口转回竖屏
-          // 就允许自动退出全屏；其它平台仍按原设置决定。
-          (!player.isManualFS || OS.isHarmony) &&
-          !player.controlsLock.value &&
-          !player.foregroundResyncing &&
-          !player.editingFullscreenLayout &&
-          // 竖屏视频自动进全屏后跟随设备方向：转回竖屏时保持竖屏全屏，
-          // 不退出（对齐上游安卓效果）；非竖屏视频仍按原逻辑转回竖屏即退出
-          !videoDetailController.isVertical.value) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          player.triggerFullScreen(status: false, isManualFS: false);
-        });
-      }
-    }
     return Obx(
       () {
+        _syncHarmonyAutoFullScreen();
         final isFullScreen = this.isFullScreen;
         return SimpleScaffold(
           appBar: removeAppBar(isFullScreen)
@@ -1850,6 +1896,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget get childWhenDisabledLandscape => Obx(
     () {
+      _syncHarmonyAutoFullScreen();
       final isFullScreen = this.isFullScreen;
       return SimpleScaffold(
         appBar: removeAppBar(isFullScreen)
@@ -2149,28 +2196,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget get childWhenDisabledAlmostSquare {
-    // 4:3 等竖屏走近方形布局的非方形平板，在锁关下从竖屏临时转横进入全屏后，
-    // 设备转回竖屏时同步退出全屏，与 childWhenDisabled 保持一致。
-    if (PlatformUtils.isMobile &&
-        OS.isHarmony &&
-        OrientationPolicy.isTempLandscapeFullScreen &&
-        !WindowFacts.isMiniWindow &&
-        !WindowFacts.isWindowMode &&
-        !WindowFacts.foldTransition.value &&
-        isPortrait &&
-        isFullScreen &&
-        _windowWasLandscapeInFullScreen &&
-        !videoDetailController.isVertical.value) {
-      final player = videoDetailController.plPlayerController;
-      if (!player.controlsLock.value &&
-          !player.foregroundResyncing &&
-          !player.editingFullscreenLayout) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          player.triggerFullScreen(status: false, isManualFS: false);
-        });
-      }
-    }
     return Obx(() {
+      _syncHarmonyAutoFullScreen();
       final isFullScreen = _layoutFullScreen;
       return SimpleScaffold(
         appBar: removeAppBar(isFullScreen)
@@ -2490,6 +2517,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Widget build(BuildContext context) {
     Widget child;
     if (videoDetailController.plPlayerController.isPipMode) {
+      _autoEnterFullScreenTimer?.cancel();
       child = plPlayer(width: maxWidth, height: maxHeight, isPipMode: true);
     } else if (_usesLandscapeLayout) {
       child = childWhenDisabledLandscape;
