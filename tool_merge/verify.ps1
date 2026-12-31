@@ -51,7 +51,7 @@ if ($lin -match 'com\.example\.pilinara') { Ok "Linux 保持 $($lin.Trim())（�
 
 Step '5. pubspec / 依赖'
 $ps = Get-Content -LiteralPath 'pubspec.yaml' -Raw -Encoding utf8
-foreach ($d in @('material_ui', 'cupertino_ui', 'os_type', 'file_picker_ohos', 'clipboard', 'hashlib',
+foreach ($d in @('material_ui', 'cupertino_ui', 'os_type', 'file_picker', 'clipboard', 'hashlib',
                  'markdown', 'flutter_markdown_plus', 'flutter_markdown_plus_latex',
                  'audio_service_mpris', 'audio_service_win')) {
   if ($ps -match "(?m)^\s+$([regex]::Escape($d)):") { Ok "pubspec 含 $d" } else { Bad "pubspec 缺少 $d" }

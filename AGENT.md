@@ -107,18 +107,17 @@
 
 ### 4.1 总体结构
 
-- `dependencies`：以 PiliNara 上游依赖为基准，补充纯鸿蒙依赖（如 `os_type`、`app_links_ohos`、`battery_plus_ohos`、`connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos`、`screen_brightness_ohos`、`live_photo_maker` 等），同时 `file_picker` 指向本地桥接包 `packages/file_picker`。
+- `dependencies`：以 PiliNara 上游依赖为基准，补充纯鸿蒙依赖（如 `os_type`、`app_links_ohos`、`battery_plus_ohos`、`connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos`、`screen_brightness_ohos`、`live_photo_maker` 等），同时 `file_picker` 直接依赖鸿蒙适配仓库 `br_v12.3.0_file_picker` 分支（已移除本地桥接包）。
 - `dependency_overrides`：所有需要替换为鸿蒙 fork 或本地 hook shim 的包统一收敛于此，尽量减小上游 `dependencies` 的冲突面。
 - `environment`：保持 `sdk: ">=3.13.0"`、`flutter: ">=3.47.7"`，`.fvmrc` 为 `3.47.7`（对应 `oh-3.47.9-dev` 自报版本）。
 
-### 4.2 `packages/` 本地 shim（仅保留以下 2 个）
+### 4.2 `packages/` 本地 shim（仅保留以下 1 个）
 
 > 原 3.44.9 时代的 `packages/material_ui` 与 `packages/cupertino_ui` **已彻底移除**，现均通过 `dependency_overrides` 指向远程鸿蒙 git fork（`HelloZeroNick/material_ui#main` 与 `CPF-Flutter/flutter_packages#oh-3.47.7-dev`）。
 
 | 本地包 | 作用 | 退出条件 |
 | --- | --- | --- |
 | `packages/cnativeapi` | 上游 `cnativeapi 0.5.10` 本地副本，仅修改 `hook/build.dart` 对 OpenHarmony 目标短路放行。`window_manager 0.6` / `nativeapi` / `tray_manager 0.8` 依赖它编译 C 库，上游 hook 遇 `ohos` 会 `throw UnsupportedError`，而 `flutter build hap` 强制执行 BuildHooks 会直接失败 | 上游 `cnativeapi` 原生支持 `ohos` 后删除 |
-| `packages/file_picker` | 以标准 `file_picker` 包名桥接 `file_picker_ohos`（`gitcode.com/hellozeronick/fluttertpc_file_picker`），使业务代码统一写 `package:file_picker/file_picker.dart`，不再为鸿蒙改 import | `file_picker` 官方支持 `ohos` 后删除 |
 
 ### 4.3 关键 fork / override 清单
 
@@ -161,7 +160,6 @@ ohos/                                          # 整个 DevEco 工程
   entry/src/main/ets/plugins/HarmonyChannel.ets
   entry/src/main/ets/window/DeviceForm.ets     # 设备形态与折叠状态判定
 packages/cnativeapi/                           # cnativeapi build hook ohos 短路 shim
-packages/file_picker/                          # file_picker -> file_picker_ohos 桥接 shim
 lib/harmony_adapt/
   harmony_channel.dart                         # MethodChannel('harmonyChannel') 桥接
   continuation.dart                            # 跨设备接续（视频/直播/音频/专栏）

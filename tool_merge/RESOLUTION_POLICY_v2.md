@@ -33,7 +33,7 @@ HarmonyOS branch, without losing the HarmonyOS platform layer.**
 - **OURS wins for deliberate local decisions** (do not regress these):
   - branding/URLs pointing at `dev4harmony/PiliNara` (commit a7fadbb73)
   - `share_plus` OLD static API `Share.share/shareXFiles` (AGENT.md §6.6)
-  - `file_picker` → `package:file_picker_ohos/file_picker_ohos.dart` imports
+  - `file_picker` 直接依赖鸿蒙适配仓库 `br_v12.3.0_file_picker` 分支（本地桥接 shim 已移除）
   - `playerStatus` is a plain field: NO `.value` in `Obx` — keep the
     `Builder` + `StreamBuilder<bool>` pattern in the two pip overlay services
     (AGENT.md §6.8)

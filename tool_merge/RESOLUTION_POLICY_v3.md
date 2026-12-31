@@ -33,7 +33,7 @@
 |---|---|---|
 | 环境/依赖钉死 | `sdk >=3.12.2`、`flutter >=3.44.9`、`.fvmrc 3.44.9`、gitcode ohos fork、`flutter_math_fork` override、`material_ui`/`cupertino_ui` 本地 path shim | AGENT.md 4.3 / 6.7 |
 | `share_plus` 旧 API | `Share.share` / `Share.shareXFiles`（**不存在** `SharePlus.instance` / `ShareParams`） | AGENT.md 6.6 |
-| `file_picker` | `package:file_picker_ohos/file_picker_ohos.dart` | AGENT.md 4.4 |
+| `file_picker` | 直接依赖鸿蒙适配仓库 `br_v12.3.0_file_picker` 分支 | AGENT.md 4.4 |
 | `playerStatus` 普通字段 | 不许写 `.value`；PiP 服务用 `Builder` + `StreamBuilder<bool>` | AGENT.md 6.8 |
 | media_kit 适配 | `PlayerExtension.setProperty`、`player.state.playlist.medias`（无 `Player.current`）、`SubtitleViewConfiguration` 4 参、`SimpleVideo` 来自 fork 不再 vendored、`setShader` 1 参 | AGENT.md 6.1 |
 | JNI 替身 | `lib/utils/android/bindings.g.dart` 保持 no-jni 桩，**不要**换回 jnigen 生成物 | AGENT.md 6.3 |
