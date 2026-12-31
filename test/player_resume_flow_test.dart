@@ -23,6 +23,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/services.dart' show StandardMessageCodec;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -40,6 +41,9 @@ class _VideoAccount extends Fake implements LoginAccount {
 class _FakeNativePlayer extends Fake implements NativePlayer {
   _FakeNativePlayer(this._owner);
   final _Player _owner;
+
+  @override
+  bool get disposed => false;
 
   @override
   Future<void> setProperty(
@@ -63,13 +67,29 @@ class _Player extends Fake implements Player {
   final current = <Media>[];
   final positions = StreamController<Duration>.broadcast(sync: true);
   final opened = Completer<void>();
+  Stream<bool> playing = const Stream.empty();
   Completer<void>? openGate;
+  Completer<void>? pauseGate;
+  int playCalls = 0;
+
+  @override
+  Future<void> play() async {
+    playCalls++;
+    state = state.copyWith(playing: true);
+  }
+
+  @override
+  Future<void> pause() async {
+    state = state.copyWith(playing: false);
+    await pauseGate?.future;
+  }
+
   Duration? nativePosition;
   final seeks = <Duration>[];
 
   @override
   late final stream = PlayerStream(
-    const Stream.empty(), const Stream.empty(), const Stream.empty(),
+    const Stream.empty(), playing, const Stream.empty(),
     positions.stream, const Stream.empty(), const Stream.empty(),
     const Stream.empty(), const Stream.empty(), const Stream.empty(),
     const Stream.empty(), const Stream.empty(), const Stream.empty(),
@@ -87,6 +107,7 @@ class _Player extends Fake implements Player {
       ..add(playable as Media);
     nativePosition = null;
     state = state.copyWith(
+      playing: play,
       position: Duration.zero,
       duration: const Duration(hours: 2),
       playlist: Playlist(List<Media>.of(current)),
@@ -275,6 +296,161 @@ void main() {
     playInfoResponse!.complete({'last_play_time': 3347000, 'last_play_cid': 1});
     await query;
     expect(page.defaultST, history);
+  });
+
+  testWidgets('PiP round trip ignores temporary pauses and zero position', (
+    tester,
+  ) async {
+    await mount(tester);
+    final playing = StreamController<bool>.broadcast(sync: true);
+    final player = _Player()..playing = playing.stream;
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    expect(controller.canResumeInBackground, isFalse);
+    await controller.play();
+    const progress = Duration(seconds: 83);
+    player.emit(progress);
+    for (final active in [true, false]) {
+      controller.isNativePip.value = active;
+      player.openGate = Completer<void>();
+      final switching = controller.rebuildOutputForTesting();
+      await tester.pump();
+      expect(player.state.playing, isFalse);
+      expect(player.current.single.start, progress);
+      playing.add(false);
+      player.emit(Duration.zero);
+      expect(controller.playerStatus.isPlaying, isTrue);
+      expect(controller.position.value, progress.inSeconds);
+      player.openGate!.complete();
+      await switching;
+      expect(player.state.playing, isTrue);
+    }
+    expect(player.playCalls, 3);
+    expect(controller.playerRebuilt.value, 2);
+    await playing.close();
+    await player.positions.close();
+  });
+
+  testWidgets('pause while reopening wins on return from PiP', (tester) async {
+    await mount(tester);
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    await controller.play();
+    controller.isNativePip.value = true;
+    player.openGate = Completer<void>();
+    final switching = controller.rebuildOutputForTesting();
+    await tester.pump();
+    await controller.pause();
+    player.openGate!.complete();
+    await switching;
+    controller.isNativePip.value = false;
+    await controller.rebuildOutputForTesting();
+    expect(player.playCalls, 1);
+    expect(player.state.playing, isFalse);
+    await player.positions.close();
+  });
+
+  testWidgets('a queued episode cancels the old PiP resume', (tester) async {
+    await mount(tester);
+    const channel =
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle';
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMessageHandler(
+        channel,
+        (_) async => const StandardMessageCodec().encodeMessage(<Object?>[null]),
+      );
+    addTearDown(() => messenger.setMockMessageHandler(channel, null));
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    await controller.play();
+    player.openGate = Completer<void>();
+    final switching = controller.rebuildOutputForTesting();
+    await tester.pump();
+    final next = controller.setDataSource(
+      NetworkSource(videoSource: 'test://next', audioSource: null),
+      autoplay: false,
+      bvid: 'BV1test',
+      cid: 2,
+    );
+    player.openGate!.complete();
+    await switching;
+    await next;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(player.playCalls, 1);
+    expect(controller.playerStatus.isPaused, isTrue);
+    expect(controller.playerRebuilt.value, 0);
+    await player.positions.close();
+  });
+
+  testWidgets('a late background pause cannot undo PiP resume', (tester) async {
+    await mount(tester);
+    final player = _Player()..pauseGate = Completer<void>();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    await controller.play();
+    controller.pauseForBackground();
+    expect(player.state.playing, isFalse);
+    controller.resumeFromBackground();
+    await tester.pump();
+    player.pauseGate!.complete();
+    await tester.pump();
+    expect(player.playCalls, 2);
+    expect(controller.playerStatus.isPlaying, isTrue);
+    expect(player.state.playing, isTrue);
+    await player.positions.close();
+  });
+
+  testWidgets('manual pause wins until double tap explicitly resumes', (
+    tester,
+  ) async {
+    await mount(tester);
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    await controller.play();
+    controller.pauseForBackground();
+    await controller.pause();
+    controller.resumeFromBackground();
+    await tester.pump();
+    expect(player.playCalls, 1);
+    expect(controller.canResumeInBackground, isFalse);
+
+    await controller.onDoubleTapCenter();
+    expect(controller.canResumeInBackground, isTrue);
+    controller.pauseForBackground();
+    await tester.pump();
+    expect(player.state.playing, isFalse);
+    controller.resumeFromBackground();
+    await tester.pump();
+    expect(player.playCalls, 3);
+    expect(player.state.playing, isTrue);
+    expect(player.seeks, isEmpty);
+    await player.positions.close();
+  });
+
+  testWidgets('switching source drops a pending lifecycle resume', (
+    tester,
+  ) async {
+    await mount(tester);
+    final player = _Player();
+    final controller = PlPlayerController.forTesting(player);
+    await open(controller, PlaybackResume());
+    await controller.play();
+    controller.pauseForBackground();
+    await tester.pump();
+    await controller.setDataSource(
+      NetworkSource(videoSource: 'test://second', audioSource: null),
+      autoplay: false,
+      bvid: 'BV2test',
+      cid: 2,
+    );
+    controller.resumeFromBackground();
+    await tester.pump();
+    expect(player.playCalls, 1);
+    expect(player.state.playing, isFalse);
+    await player.positions.close();
   });
 
   testWidgets('last user choice waits for native loading and wins over Media.start', (tester) async {
