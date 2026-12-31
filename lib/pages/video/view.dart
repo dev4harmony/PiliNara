@@ -187,8 +187,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
 
-  /// 判断，窗口由横屏全屏旋转回竖屏：应自动退出全屏
-  /// 竖屏视频全屏时窗口自始至终为竖屏：不应退出或渲染成普通布局
+  /// 当前横版视频全屏期间是否实际进入过横屏。
   bool _windowWasLandscapeInFullScreen = false;
   Timer? _autoEnterFullScreenTimer;
 
@@ -200,20 +199,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   /// 全屏横屏视频时竖屏窗口是稳定状态而非瞬态，同样排除。
   bool get _layoutFullScreen {
     if (!isFullScreen) return false;
-
-    /// 应用窗口是否处于受限窗口模式（分屏/自由多窗/悬浮窗等非全屏窗口）。
-    /// 此模式下窗口宽高比不代表设备方向，且窗口无法旋转到全屏横屏
-    /// 仍应按 isFullScreen 渲染全屏布局，
-    /// 此处用于修复全屏时视频与页面没变
-    final constrainedWindow =
-        (OS.isHarmony && WindowFacts.isWindowMode) || isWindowMode;
     final invalidPortraitFullScreen =
-        isPortrait &&
-        // 仅确实由横屏旋转回竖屏时才退出全屏
-        // 竖屏视频全屏始终为竖屏，不受isVertical竞态影响
-        _windowWasLandscapeInFullScreen &&
-        !constrainedWindow &&
-        !videoDetailController.isVertical.value &&
+        _returnedToPortrait &&
+        !isWindowMode &&
         videoDetailController.plPlayerController.mode != FullScreenMode.none &&
         videoDetailController.plPlayerController.mode !=
             FullScreenMode.vertical &&
@@ -1492,12 +1480,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       !_pipRestoreInFlight &&
       !videoDetailController.plPlayerController.isPipMode;
 
-  // 鸿蒙小窗、分屏与折叠过渡期内，窗口宽高比不能代表设备方向。
+  // 自由窗口最大化后可能已脱离小窗或分屏，宽高比仍不能代表设备方向。
   bool get _aspectIsOrientation =>
       !OS.isHarmony ||
-      (!WindowFacts.isMiniWindow &&
+      (!WindowFacts.isFreeWindowMode &&
+          !WindowFacts.isMiniWindow &&
           !WindowFacts.isWindowMode &&
           !WindowFacts.foldTransition.value);
+
+  bool get _returnedToPortrait =>
+      isPortrait &&
+      _windowWasLandscapeInFullScreen &&
+      _aspectIsOrientation &&
+      !videoDetailController.isVertical.value;
 
   bool get _shouldAutoEnterFullScreen =>
       !isPortrait &&
@@ -1506,13 +1501,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       _aspectIsOrientation;
 
   bool get _shouldAutoExitFullScreen {
-    if (!isPortrait ||
-        !isFullScreen ||
-        !_windowWasLandscapeInFullScreen ||
-        !_aspectIsOrientation ||
-        videoDetailController.isVertical.value) {
-      return false;
-    }
+    if (!isFullScreen || !_returnedToPortrait) return false;
     final player = videoDetailController.plPlayerController;
     if (player.controlsLock.value ||
         player.foregroundResyncing ||
@@ -1569,12 +1558,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       _autoEnterFullScreenTimer?.cancel();
       return;
     }
-    if (isFullScreen) {
-      if (!isPortrait) {
-        _windowWasLandscapeInFullScreen = true;
-      }
-    } else {
+    // 同页横版 → 竖版 → 横版连播时，视频尺寸可能先于窗口转横更新。
+    // 在 Obx 内读取视频方向，切到竖版时就清掉上一段的横屏记录。
+    if (!isFullScreen || videoDetailController.isVertical.value) {
       _windowWasLandscapeInFullScreen = false;
+    } else if (!isPortrait && _aspectIsOrientation) {
+      _windowWasLandscapeInFullScreen = true;
     }
 
     if (!PlatformUtils.isMobile) return;
